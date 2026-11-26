@@ -12,12 +12,26 @@
     var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     var fine = window.matchMedia && matchMedia('(pointer: fine)').matches;
 
+    // v2 (2026-11-27): the pointer position goes into ONE constructed stylesheet (a rule per card), not into each card's
+    // style attribute. The page's logo painter watches every class/style change in the DOM and rescans the whole page
+    // 120 ms later, so writing style attributes on every pointer move kept that scan running while the mouse moved.
+    var sheet = null, rules = [];
+    try { if (document.adoptedStyleSheets && typeof CSSStyleSheet === 'function') { sheet = new CSSStyleSheet(); document.adoptedStyleSheets = document.adoptedStyleSheets.concat([sheet]); } } catch (e) { sheet = null; }
+    function setPos(el, x, y) {
+      var n = el.__fxi;
+      if (sheet && n != null) {
+        if (!rules[n]) { sheet.insertRule('[data-fxi="' + n + '"]{}', sheet.cssRules.length); rules[n] = sheet.cssRules[sheet.cssRules.length - 1]; }
+        rules[n].style.setProperty('--mx', x + 'px'); rules[n].style.setProperty('--my', y + 'px'); return;
+      }
+      el.style.setProperty('--mx', x + 'px'); el.style.setProperty('--my', y + 'px');
+    }
+    var fxN = 0;
     function spot() {
       var cards = document.querySelectorAll(CARDS), i;
       for (i = 0; i < cards.length; i++) {
         var c = cards[i];
         if (c.querySelector(':scope > .lx-spot')) continue;
-        c.classList.add('lx-fxc');
+        c.classList.add('lx-fxc'); c.__fxi = fxN; c.setAttribute('data-fxi', String(fxN++));
         var s = document.createElement('i'); s.className = 'lx-spot'; s.setAttribute('aria-hidden', 'true');
         c.appendChild(s);
       }
@@ -32,12 +46,10 @@
             ev = e; if (raf) return;
             raf = requestAnimationFrame(function () {
               raf = 0;
-              var kids = grid.querySelectorAll(':scope > .lx-fxc, :scope > li.lx-fxc');
-              for (var k = 0; k < kids.length; k++) {
-                var r = kids[k].getBoundingClientRect();
-                kids[k].style.setProperty('--mx', (ev.clientX - r.left) + 'px');
-                kids[k].style.setProperty('--my', (ev.clientY - r.top) + 'px');
-              }
+              // read every rect first, THEN write: a read after a write forces a fresh style/layout pass per card
+              var kids = grid.querySelectorAll(':scope > .lx-fxc, :scope > li.lx-fxc'), rs = [], k;
+              for (k = 0; k < kids.length; k++) rs.push(kids[k].getBoundingClientRect());
+              for (k = 0; k < kids.length; k++) setPos(kids[k], Math.round(ev.clientX - rs[k].left), Math.round(ev.clientY - rs[k].top));
             });
           };
         })(g), { passive: true });
@@ -46,6 +58,8 @@
 
     function reveal() {
       if (reduce || !('IntersectionObserver' in window)) return;
+      // phones: the product cards sit in a sideways swipe row, where each card would blur in again as it is swiped to
+      if (window.matchMedia && matchMedia('(max-width: 900px)').matches) REVEAL = REVEAL.replace('#products .product-card,', '');
       var els = document.querySelectorAll(REVEAL); if (!els.length) return;
       document.documentElement.classList.add('lx-fxon');
       var io = new IntersectionObserver(function (entries) {
