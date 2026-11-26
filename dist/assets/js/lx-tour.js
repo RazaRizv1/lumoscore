@@ -1,45 +1,68 @@
 /* LumosCore welcome tour (RAZA 2026-11-27).
-   Opens by itself ONCE per browser, on the dashboard, after a wallet is connected (the dashboard sends visitors
-   without a wallet back to the home page, so being here means a wallet is connected). The only thing stored is
-   localStorage "lumos.tourSeen" = "1" in the visitor's own browser; nothing is sent anywhere (Privacy policy 04).
-   Replay: a "Take the tour" button bottom-right on desktop; on phones a "Take the tour" item in the side menu
-   (the bottom bar sits in that corner). Network-neutral copy; works on every network's dashboard. */
+   DASHBOARD: opens by itself ONCE PER WALLET (RAZA: "even after connecting from a new wallet, the tour doesnt appear"),
+   right after that wallet reaches the dashboard -- also when the wallet is switched without a page reload. The dashboard
+   sends visitors without a wallet back to the home page, so being here means a wallet is connected.
+   STORAGE: only localStorage "lumos.tourSeen" in the visitor's own browser = a JSON list of short one-way codes of the
+   wallets that have seen it (not the addresses themselves); nothing is sent anywhere (Privacy policy 04 names it).
+   The old value "1" (per-browser, first release) is ignored.
+   END: a "You're all set" screen with a confetti burst, then the visitor STAYS on the page (RAZA: "instead of keeping me
+   on the dashboard, it takes me to trading main page").
+   REPLAY: "Take the tour" button bottom-right on desktop; on phones a "Take the tour" row in the side menu.
+   LANDING "/": never opens by itself (no wallet connected there) -- button / menu row only; its end screen offers the
+   page's own Launch App button. Network-neutral copy. window.lxOpenTour() opens it. */
 (function () {
   if (window.__lxTour) return; window.__lxTour = 1;
   var KEY = 'lumos.tourSeen';
   function get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
-  var A = { y: '#ffcf5a', c: '#3fd0ea', g: '#1fa968', p: '#a78bfa' };
+  function here() { var p = location.pathname.replace(/\/+$/, ''); return p === '' ? '/' : p; }
+  function code(s) { var h = 2166136261; s = String(s || '').toLowerCase(); for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); }
+  function seenList() { try { var v = JSON.parse(get(KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+  function seen(addr) { return seenList().indexOf(code(addr)) >= 0; }
+  function markSeen(addr) { if (!addr) return; var l = seenList(), c = code(addr); if (l.indexOf(c) < 0) { l.push(c); if (l.length > 50) l = l.slice(-50); set(KEY, JSON.stringify(l)); } }
+  function short(a) { a = String(a || ''); return a.length > 14 ? a.slice(0, 5) + '…' + a.slice(-4) : a; }
+
+  var A = { y: '#ffcf5a', c: '#3fd0ea', g: '#1fa968', p: '#a78bfa', b: '#5b8cff' };
   function ring(cx, cy, r, o, dash) { return '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="currentColor" stroke-opacity="' + o + '"' + (dash ? ' stroke-dasharray="' + dash + '"' : '') + '/>'; }
   function chip(x, y, w, label, dot) { return '<g><rect x="' + x + '" y="' + y + '" width="' + w + '" height="30" rx="15" fill="var(--lxt-tile)" stroke="var(--border)"/><circle cx="' + (x + 16) + '" cy="' + (y + 15) + '" r="4.5" fill="' + dot + '"/><text x="' + (x + 28) + '" y="' + (y + 20) + '" font-size="12.5" font-weight="600" fill="var(--text)">' + label + '</text></g>'; }
   function tok(cx, cy, r, label, fill) { return '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="' + fill + '" stroke="var(--lxt-bg)" stroke-width="3"/><text x="' + cx + '" y="' + (cy + r * 0.2) + '" font-size="' + (r * 0.55) + '" font-weight="700" fill="#fff" text-anchor="middle">' + label + '</text>'; }
   var VIS = {
-    welcome: '<svg viewBox="0 0 440 170">' + ring(220, 85, 70, .06) + ring(220, 85, 54, .1, '2 6') + '<image href="/assets/tokens/lumos.png" x="186" y="51" width="68" height="68"/><circle class="lxt-tw" cx="300" cy="44" r="4" fill="' + A.y + '"/><circle class="lxt-tw" cx="142" cy="128" r="3.5" fill="' + A.c + '"/><circle class="lxt-tw" cx="296" cy="132" r="3" fill="' + A.g + '"/></svg>',
-    trade: '<svg viewBox="0 0 440 170"><rect x="40" y="26" width="360" height="118" rx="16" fill="var(--lxt-tile)" stroke="var(--border)"/>'
-      + '<path d="M62 116 L102 104 L138 110 L176 86 L214 92 L252 66 L290 74 L330 50 L378 44 L378 132 L62 132Z" fill="' + A.g + '" fill-opacity=".08"/>'
-      + '<path class="lxt-draw" d="M62 116 L102 104 L138 110 L176 86 L214 92 L252 66 L290 74 L330 50 L378 44" fill="none" stroke="' + A.g + '" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'
-      + '<g transform="translate(250 98)"><rect width="128" height="34" rx="17" fill="var(--lxt-bg)" stroke="var(--border)"/><circle cx="17" cy="17" r="10" fill="#2775ca"/><circle cx="33" cy="17" r="10" fill="#e98a2c" stroke="var(--lxt-bg)" stroke-width="2"/><text x="50" y="22" font-size="12.5" font-weight="700" fill="var(--text)">Best route</text></g></svg>',
-    pools: '<svg viewBox="0 0 440 170">' + ring(220, 78, 66, .06) + tok(196, 78, 36, 'A', '#2775ca') + tok(244, 78, 36, 'B', '#7c5cff')
-      + '<rect x="110" y="132" width="220" height="10" rx="5" fill="var(--lxt-tile)" stroke="var(--border)"/><rect class="lxt-grow" x="110" y="132" width="132" height="10" rx="5" fill="' + A.c + '" fill-opacity=".85"/>'
-      + chip(318, 24, 96, 'Add', A.g) + chip(26, 24, 112, 'Withdraw', A.y) + '</svg>',
-    bridge: '<svg viewBox="0 0 440 170"><circle cx="92" cy="96" r="34" fill="var(--lxt-tile)" stroke="var(--border)"/><circle cx="348" cy="96" r="34" fill="var(--lxt-tile)" stroke="var(--border)"/>'
-      + '<text x="92" y="101" font-size="13" font-weight="700" fill="var(--text-soft)" text-anchor="middle">From</text><text x="348" y="101" font-size="13" font-weight="700" fill="var(--text-soft)" text-anchor="middle">To</text>'
-      + '<path class="lxt-flow" d="M126 86 C 180 18, 260 18, 314 86" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="2" stroke-dasharray="2 8" stroke-linecap="round"/>'
-      + '<circle cx="220" cy="37" r="16" fill="' + A.c + '" fill-opacity=".15"/><circle cx="220" cy="37" r="9" fill="' + A.c + '"/>'
-      + chip(150, 122, 140, 'Routes compared', A.y) + '</svg>',
-    launch: '<svg viewBox="0 0 440 170">' + ring(150, 80, 58, .06) + '<circle cx="150" cy="80" r="40" fill="var(--lxt-tile)" stroke="var(--border)"/>'
-      + '<path class="lxt-tw" d="M150 58 C152 76 154 78 172 80 C154 82 152 84 150 102 C148 84 146 82 128 80 C146 78 148 76 150 58Z" fill="' + A.y + '"/>'
-      + '<rect x="104" y="132" width="92" height="26" rx="13" fill="rgba(31,169,104,.14)" stroke="rgba(31,169,104,.45)"/><text x="150" y="149.5" font-size="12" font-weight="700" fill="' + A.g + '" text-anchor="middle">Minted</text>'
-      + '<g transform="translate(232 44)"><rect width="184" height="82" rx="14" fill="var(--lxt-tile)" stroke="var(--border)"/><text x="16" y="28" font-size="12" font-weight="600" fill="var(--text-soft)">Minter fee share</text><text x="16" y="60" font-size="26" font-weight="800" fill="var(--text)">up to 70%</text></g></svg>',
-    wallet: '<svg viewBox="0 0 440 170"><rect x="60" y="22" width="320" height="126" rx="16" fill="var(--lxt-tile)" stroke="var(--border)"/>'
-      + '<text x="84" y="54" font-size="12" font-weight="600" fill="var(--text-soft)">Portfolio</text><rect x="84" y="66" width="132" height="16" rx="5" fill="currentColor" fill-opacity=".16"/>'
-      + '<rect x="84" y="100" width="190" height="9" rx="4.5" fill="currentColor" fill-opacity=".08"/><rect x="84" y="118" width="150" height="9" rx="4.5" fill="currentColor" fill-opacity=".08"/>'
-      + '<g class="lxt-tw" transform="translate(262 40)"><rect width="100" height="32" rx="16" fill="rgba(31,169,104,.14)" stroke="rgba(31,169,104,.45)"/><text x="50" y="21" font-size="12.5" font-weight="700" fill="' + A.g + '" text-anchor="middle">+ LUMOS</text></g></svg>',
-    mcp: '<svg viewBox="0 0 440 170"><rect x="44" y="16" width="352" height="138" rx="14" fill="var(--lxt-term)" stroke="var(--border)"/>'
-      + '<circle cx="64" cy="34" r="4.5" fill="#ff5f57"/><circle cx="80" cy="34" r="4.5" fill="#febc2e"/><circle cx="96" cy="34" r="4.5" fill="#28c840"/>'
-      + '<text x="64" y="70" font-size="13" font-family="JetBrains Mono, monospace" fill="#c9c7d1"><tspan fill="' + A.c + '">you</tspan>  swap 100 USDC for LUMOS</text>'
-      + '<text x="64" y="96" font-size="13" font-family="JetBrains Mono, monospace" fill="#c9c7d1"><tspan fill="' + A.p + '">agent</tspan> quote ready, best route found</text>'
-      + '<g class="lxt-tw"><rect x="64" y="112" width="232" height="28" rx="8" fill="rgba(31,169,104,.14)" stroke="rgba(31,169,104,.45)"/><text x="78" y="130.5" font-size="12.5" font-weight="700" fill="' + A.g + '">Sign in your wallet to finish</text></g></svg>'
+    welcome: '<svg viewBox="0 0 440 180"><g class="lxt-spin">' + ring(220, 90, 76, .07, '1 9') + '</g>' + ring(220, 90, 58, .1) + '<circle cx="220" cy="90" r="44" fill="var(--lxt-tile)" stroke="var(--border)"/><image href="/assets/tokens/lumos.png" x="190" y="60" width="60" height="60"/>'
+      + '<g class="lxt-float"><circle cx="318" cy="46" r="5" fill="' + A.y + '"/><circle cx="128" cy="138" r="4" fill="' + A.c + '"/><circle cx="316" cy="142" r="3.5" fill="' + A.g + '"/><circle cx="118" cy="50" r="3" fill="' + A.p + '"/></g></svg>',
+    trade: '<svg viewBox="0 0 440 180"><rect x="40" y="26" width="360" height="128" rx="16" fill="var(--lxt-tile)" stroke="var(--border)"/>'
+      + '<path d="M62 126 L102 114 L138 120 L176 96 L214 102 L252 76 L290 84 L330 60 L378 52 L378 142 L62 142Z" fill="' + A.g + '" fill-opacity=".08"/>'
+      + '<path class="lxt-draw" d="M62 126 L102 114 L138 120 L176 96 L214 102 L252 76 L290 84 L330 60 L378 52" fill="none" stroke="' + A.g + '" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle class="lxt-pop" cx="378" cy="52" r="5" fill="' + A.g + '"/>'
+      + '<g class="lxt-pop2" transform="translate(58 42)"><rect width="128" height="34" rx="17" fill="var(--lxt-bg)" stroke="var(--border)"/><circle cx="17" cy="17" r="10" fill="#2775ca"/><circle cx="33" cy="17" r="10" fill="' + A.p + '" stroke="var(--lxt-bg)" stroke-width="2"/><text x="50" y="22" font-size="12.5" font-weight="700" fill="var(--text)">Best route</text></g></svg>',
+    pools: '<svg viewBox="0 0 440 180">' + ring(220, 82, 70, .06) + '<g class="lxt-float">' + tok(194, 82, 38, 'A', '#2775ca') + tok(246, 82, 38, 'B', '#7c5cff') + '</g>'
+      + '<rect x="110" y="142" width="220" height="10" rx="5" fill="var(--lxt-tile)" stroke="var(--border)"/><rect class="lxt-grow" x="110" y="142" width="132" height="10" rx="5" fill="' + A.c + '" fill-opacity=".85"/>'
+      + '<g class="lxt-pop2">' + chip(318, 24, 96, 'Add', A.g) + chip(26, 24, 112, 'Withdraw', A.y) + '</g></svg>',
+    bridge: '<svg viewBox="0 0 440 180"><circle cx="92" cy="104" r="36" fill="var(--lxt-tile)" stroke="var(--border)"/><circle cx="348" cy="104" r="36" fill="var(--lxt-tile)" stroke="var(--border)"/>'
+      + '<text x="92" y="109" font-size="13" font-weight="700" fill="var(--text-soft)" text-anchor="middle">From</text><text x="348" y="109" font-size="13" font-weight="700" fill="var(--text-soft)" text-anchor="middle">To</text>'
+      + '<path id="lxtArc" class="lxt-flow" d="M128 94 C 182 22, 258 22, 312 94" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="2" stroke-dasharray="2 8" stroke-linecap="round"/>'
+      + '<circle r="16" fill="' + A.c + '" fill-opacity=".16"><animateMotion dur="2.4s" repeatCount="indefinite" path="M128 94 C 182 22, 258 22, 312 94"/></circle><circle r="8" fill="' + A.c + '"><animateMotion dur="2.4s" repeatCount="indefinite" path="M128 94 C 182 22, 258 22, 312 94"/></circle>'
+      + '<g class="lxt-pop2">' + chip(150, 138, 140, 'Routes compared', A.y) + '</g></svg>',
+    launch: '<svg viewBox="0 0 440 180">' + '<g class="lxt-spin">' + ring(150, 84, 62, .08, '1 8') + '</g><circle cx="150" cy="84" r="42" fill="var(--lxt-tile)" stroke="var(--border)"/>'
+      + '<path class="lxt-tw" d="M150 60 C152 79 155 81 174 84 C155 87 152 89 150 108 C148 89 145 87 126 84 C145 81 148 79 150 60Z" fill="' + A.y + '"/>'
+      + '<g class="lxt-pop"><rect x="104" y="140" width="92" height="26" rx="13" fill="rgba(31,169,104,.14)" stroke="rgba(31,169,104,.45)"/><text x="150" y="157.5" font-size="12" font-weight="700" fill="' + A.g + '" text-anchor="middle">Minted</text></g>'
+      + '<g class="lxt-pop2" transform="translate(232 46)"><rect width="184" height="86" rx="14" fill="var(--lxt-tile)" stroke="var(--border)"/><text x="16" y="28" font-size="12" font-weight="600" fill="var(--text-soft)">Minter fee share</text><text x="16" y="62" font-size="27" font-weight="800" fill="var(--text)">up to 70%</text></g></svg>',
+    wallet: '<svg viewBox="0 0 440 180"><rect x="60" y="24" width="320" height="132" rx="16" fill="var(--lxt-tile)" stroke="var(--border)"/>'
+      + '<text x="84" y="56" font-size="12" font-weight="600" fill="var(--text-soft)">Portfolio</text><rect x="84" y="68" width="132" height="16" rx="5" fill="currentColor" fill-opacity=".16"/>'
+      + '<rect class="lxt-grow2" x="84" y="104" width="190" height="9" rx="4.5" fill="currentColor" fill-opacity=".08"/><rect class="lxt-grow2" x="84" y="122" width="150" height="9" rx="4.5" fill="currentColor" fill-opacity=".08"/>'
+      + '<g class="lxt-pop2" transform="translate(262 42)"><rect width="100" height="32" rx="16" fill="rgba(31,169,104,.14)" stroke="rgba(31,169,104,.45)"/><text x="50" y="21" font-size="12.5" font-weight="700" fill="' + A.g + '" text-anchor="middle">+ LUMOS</text></g></svg>',
+    mcp: '<svg viewBox="0 0 440 180"><rect x="44" y="18" width="352" height="144" rx="14" fill="var(--lxt-term)" stroke="var(--border)"/>'
+      + '<circle cx="64" cy="36" r="4.5" fill="#ff5f57"/><circle cx="80" cy="36" r="4.5" fill="#febc2e"/><circle cx="96" cy="36" r="4.5" fill="#28c840"/>'
+      + '<text class="lxt-l1" x="64" y="74" font-size="13" font-family="JetBrains Mono, monospace" fill="#c9c7d1"><tspan fill="' + A.c + '">you</tspan>  swap 100 USDC for LUMOS</text>'
+      + '<text class="lxt-l2" x="64" y="100" font-size="13" font-family="JetBrains Mono, monospace" fill="#c9c7d1"><tspan fill="' + A.p + '">agent</tspan> quote ready, best route found</text>'
+      + '<g class="lxt-l3"><rect x="64" y="116" width="232" height="28" rx="8" fill="rgba(31,169,104,.14)" stroke="rgba(31,169,104,.45)"/><text x="78" y="134.5" font-size="12.5" font-weight="700" fill="' + A.g + '">Sign in your wallet to finish</text></g></svg>'
+  };
+  var ICON = {   // small line icons for the step label
+    welcome: '<path d="M12 3c.4 4.6 2.4 6.6 7 7-4.6.4-6.6 2.4-7 7-.4-4.6-2.4-6.6-7-7 4.6-.4 6.6-2.4 7-7z"/>',
+    trade: '<path d="M7 17V7M7 7l-3 3M7 7l3 3M17 7v10M17 17l-3-3M17 17l3-3"/>',
+    pools: '<path d="M12 3s6 6.2 6 10.5A6 6 0 0 1 6 13.5C6 9.2 12 3 12 3z"/>',
+    bridge: '<path d="M4 12h16M4 12l4-4M4 12l4 4M20 12l-4-4M20 12l-4 4"/>',
+    launch: '<path d="M5 19c1-3 3-5 5-6M14 4c3 0 6 3 6 6-2 4-6 7-9 8l-5-5c1-3 4-7 8-9z"/><circle cx="15" cy="9" r="1.6"/>',
+    wallet: '<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M16 12.5h2"/>',
+    mcp: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 10l3 2-3 2M12 15h5"/>'
   };
   var STEPS = [
     ['welcome', 'Welcome', 'Welcome to LumosCore', 'Trade, provide liquidity, launch tokens and move assets across networks, all from your own wallet. Here is a quick look around.'],
@@ -51,62 +74,127 @@
     ['mcp', 'MCP', 'Let your AI agent help', 'Connect an AI agent to LumosCore. It prepares swaps, quotes and launches, and nothing moves until you sign in your wallet.']
   ];
   var CSS = ':root{--lxt-bg:var(--surface,#131317);--lxt-tile:var(--surface-2,#1a1a1f);--lxt-term:#0b0b0e}'
-    + '.lxt-ov{position:fixed;inset:0;z-index:100050;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(6,6,8,.5);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);animation:lxtFade .22s ease both}'
-    + 'html[data-theme="light"] .lxt-ov{background:rgba(15,15,20,.22)}'
-    + '.lxt-card{width:100%;max-width:480px;background:var(--lxt-bg);border:1px solid var(--border);border-radius:20px;box-shadow:0 24px 60px rgba(0,0,0,.4);overflow:hidden;color:var(--text);font-family:inherit;animation:lxtUp .28s cubic-bezier(.2,.8,.2,1) both}'
-    + 'html[data-theme="light"] .lxt-card{box-shadow:0 24px 50px rgba(15,15,20,.14)}'
-    + '.lxt-vis{position:relative;height:190px;display:flex;align-items:center;justify-content:center;color:var(--text);background:radial-gradient(120% 90% at 50% 0%,rgba(140,145,165,.10),transparent 70%);border-bottom:1px solid var(--border)}'
-    + '.lxt-vis svg{width:100%;max-width:440px;height:170px;font-family:inherit}.lxt-step{animation:lxtIn .26s ease both}'
-    + '.lxt-body{padding:20px 24px 22px}'
-    + '.lxt-k{font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--text-soft);display:flex;justify-content:space-between;align-items:center}'
-    + '.lxt-n{font-weight:600;color:var(--text-soft);opacity:.7;margin-left:6px;letter-spacing:.02em}'
-    + '.lxt-skip{border:0;background:transparent;color:var(--text-soft);font:600 13px/1 inherit;padding:4px 0;cursor:pointer;text-transform:none;letter-spacing:0}.lxt-skip:hover{color:var(--text)}'
-    + '.lxt-t{margin:8px 0 6px;font-size:21px;font-weight:700;letter-spacing:-.01em;color:var(--text)}'
-    + '.lxt-p{margin:0;font-size:14.5px;line-height:1.6;color:var(--text-muted,var(--text-soft));min-height:46px}'
-    + '.lxt-foot{display:flex;align-items:center;justify-content:space-between;margin-top:20px}'
-    + '.lxt-dots{display:flex;gap:6px}.lxt-dots i{width:6px;height:6px;border-radius:999px;background:var(--border);transition:width .2s,background .2s}.lxt-dots i.on{width:20px;background:var(--text)}'
-    + '.lxt-btns{display:flex;gap:8px}'
-    + '.lxt-b{height:40px;padding:0 16px;border-radius:11px;font:700 14px/1 inherit;cursor:pointer;border:1px solid var(--border);background:transparent;color:var(--text)}.lxt-b:hover{background:var(--lxt-tile)}'
-    + '.lxt-b.pri{background:var(--accent,#ea6a2c);border-color:var(--accent,#ea6a2c);color:#fff}.lxt-b.pri:hover{filter:brightness(1.06);background:var(--accent,#ea6a2c)}'
+    + '.lxt-ov{position:fixed;inset:0;z-index:100050;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(6,6,8,.55);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);animation:lxtFade .25s ease both}'
+    + 'html[data-theme="light"] .lxt-ov{background:rgba(15,15,20,.24)}'
+    + '.lxt-card{position:relative;width:100%;max-width:500px;background:var(--lxt-bg);border:1px solid var(--border);border-radius:24px;box-shadow:0 30px 80px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.04);overflow:hidden;color:var(--text);font-family:"Hanken Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;animation:lxtUp .34s cubic-bezier(.2,.8,.2,1) both}'
+    + 'html[data-theme="light"] .lxt-card{box-shadow:0 30px 60px rgba(15,15,20,.16)}'
+    + '.lxt-bar{position:absolute;top:0;left:0;right:0;z-index:2;display:flex;gap:4px;padding:12px 16px 0}.lxt-bar i{flex:1;height:3px;border-radius:3px;background:rgba(140,145,165,.22);overflow:hidden;position:relative}'
+    + '.lxt-bar i b{position:absolute;inset:0;width:0;background:var(--text);border-radius:3px}.lxt-bar i.done b{width:100%}.lxt-bar i.on b{animation:lxtFill .5s ease forwards}'
+    + '.lxt-vis{position:relative;height:214px;display:flex;align-items:center;justify-content:center;color:var(--text);border-bottom:1px solid var(--border);overflow:hidden}'
+    + '.lxt-vis:before{content:"";position:absolute;inset:-40%;background:radial-gradient(30% 35% at 30% 40%,rgba(63,208,234,.16),transparent 70%),radial-gradient(28% 32% at 70% 35%,rgba(167,139,250,.16),transparent 70%),radial-gradient(30% 30% at 55% 75%,rgba(31,169,104,.12),transparent 70%);animation:lxtAur 14s ease-in-out infinite alternate}'
+    + 'html[data-theme="light"] .lxt-vis:before{opacity:.7}'
+    + '.lxt-vis:after{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(140,145,165,.16) 1px,transparent 1px);background-size:18px 18px;-webkit-mask-image:radial-gradient(70% 70% at 50% 50%,#000,transparent);mask-image:radial-gradient(70% 70% at 50% 50%,#000,transparent)}'
+    + '.lxt-vis svg{position:relative;z-index:1;width:100%;max-width:440px;height:180px;margin-top:14px;font-family:inherit;overflow:visible}'
+    + '.lxt-step{animation:lxtIn .32s cubic-bezier(.2,.8,.2,1) both}.lxt-step.back{animation-name:lxtInB}'
+    + '.lxt-body{padding:20px 26px 24px}'
+    + '.lxt-k{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:600;color:var(--text-soft)}'
+    + '.lxt-kl{display:inline-flex;align-items:center;gap:8px;letter-spacing:.06em;text-transform:uppercase}'
+    + '.lxt-ki{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:var(--lxt-tile);border:1px solid var(--border);color:var(--text)}.lxt-ki svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}'
+    + '.lxt-n{font-weight:600;opacity:.7;letter-spacing:.02em;text-transform:none}'
+    + '.lxt-skip{border:0;background:transparent;color:var(--text-soft);font:600 13px/1 "Hanken Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;padding:6px 2px;cursor:pointer}.lxt-skip:hover{color:var(--text)}'
+    + '.lxt-t{margin:14px 0 8px;font-size:23px;font-weight:700;letter-spacing:-.02em;line-height:1.2;color:var(--text)}'
+    + '.lxt-p{margin:0;font-size:14.5px;line-height:1.62;color:var(--text-muted,var(--text-soft));min-height:47px}'
+    + '.lxt-foot{display:flex;align-items:center;justify-content:space-between;margin-top:22px;gap:10px}'
+    + '.lxt-btns{display:flex;gap:8px;margin-left:auto}'
+    + '.lxt-b{height:42px;padding:0 18px;border-radius:12px;font:700 14px/1 "Hanken Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer;border:1px solid var(--border);background:transparent;color:var(--text);display:inline-flex;align-items:center;gap:7px;transition:background .15s,transform .15s}.lxt-b:hover{background:var(--lxt-tile)}.lxt-b:active{transform:scale(.97)}'
+    + '.lxt-b.pri{background:var(--accent,#ea6a2c);border-color:var(--accent,#ea6a2c);color:#fff}.lxt-b.pri:hover{filter:brightness(1.07);background:var(--accent,#ea6a2c)}.lxt-b.pri svg{width:15px;height:15px;transition:transform .15s}.lxt-b.pri:hover svg{transform:translateX(2px)}'
+    + '.lxt-who{display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 11px;border-radius:999px;background:var(--lxt-tile);border:1px solid var(--border);font:600 12.5px/1 "Hanken Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--text-soft)}.lxt-who i{width:7px;height:7px;border-radius:50%;background:' + A.g + ';box-shadow:0 0 0 3px rgba(31,169,104,.2)}'
     + '.lxt-b:focus-visible,.lxt-skip:focus-visible,.lxt-pill:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(140,145,165,.3)}'
-    + '.lxt-pill{position:fixed;right:22px;bottom:22px;z-index:100040;display:flex;align-items:center;gap:8px;height:40px;padding:0 14px 0 12px;border-radius:999px;background:var(--lxt-bg);border:1px solid var(--border);color:var(--text);font:600 13.5px/1 inherit;box-shadow:0 8px 24px rgba(0,0,0,.25);cursor:pointer;animation:lxtFade .3s ease both}'
-    + 'html[data-theme="light"] .lxt-pill{box-shadow:0 8px 22px rgba(15,15,20,.1)}.lxt-pill:hover{border-color:var(--text-soft)}.lxt-pill svg{color:' + A.y + '}'
-    + '.lxt-flow{animation:lxtDash 1.4s linear infinite}.lxt-tw{animation:lxtTw 2.4s ease-in-out infinite}.lxt-draw{stroke-dasharray:420;animation:lxtDraw 1.1s ease-out both}.lxt-grow{transform-origin:110px 137px;animation:lxtGrow .9s ease-out both}'
-    + '@keyframes lxtFade{from{opacity:0}to{opacity:1}}@keyframes lxtUp{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}@keyframes lxtIn{from{opacity:0;transform:translateX(10px)}to{opacity:1;transform:none}}'
-    + '@keyframes lxtDash{to{stroke-dashoffset:-20}}@keyframes lxtTw{0%,100%{opacity:1}50%{opacity:.45}}@keyframes lxtDraw{from{stroke-dashoffset:420}to{stroke-dashoffset:0}}@keyframes lxtGrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}'
-    + '@media (prefers-reduced-motion:reduce){.lxt-ov,.lxt-card,.lxt-step,.lxt-pill,.lxt-flow,.lxt-tw,.lxt-draw,.lxt-grow{animation:none!important}}'
-    + '@media (max-width:640px){.lxt-ov{align-items:flex-end;padding:0}.lxt-card{max-width:none;border-radius:20px 20px 0 0;padding-bottom:env(safe-area-inset-bottom)}.lxt-vis{height:170px}.lxt-body{padding:18px 20px 24px}.lxt-t{font-size:19px}@keyframes lxtUp{from{transform:translateY(40px)}to{transform:none}}}';
-  var ov = null, idx = 0, prevFocus = null, pill = null;
+    + '.lxt-done{padding:34px 28px 28px;text-align:center}'
+    + '.lxt-check{width:84px;height:84px;margin:6px auto 18px;position:relative}.lxt-check svg{width:84px;height:84px}'
+    + '.lxt-check .c1{fill:none;stroke:rgba(31,169,104,.25);stroke-width:3}.lxt-check .c2{fill:none;stroke:' + A.g + ';stroke-width:3;stroke-linecap:round;stroke-dasharray:226;stroke-dashoffset:226;animation:lxtRing .7s .1s ease-out forwards;transform:rotate(-90deg);transform-origin:42px 42px}'
+    + '.lxt-check .tk{fill:none;stroke:' + A.g + ';stroke-width:4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:44;stroke-dashoffset:44;animation:lxtTick .35s .65s ease-out forwards}'
+    + '.lxt-check:before{content:"";position:absolute;inset:-14px;border-radius:50%;background:radial-gradient(circle,rgba(31,169,104,.22),transparent 65%);animation:lxtPulse 2.2s .8s ease-in-out infinite}'
+    + '.lxt-done .lxt-t{margin-top:0;font-size:26px}.lxt-done .lxt-p{max-width:360px;margin:0 auto;min-height:0}.lxt-done .lxt-btns{justify-content:center;margin:24px 0 0}'
+    + '.lxt-conf{position:fixed;inset:0;z-index:100060;pointer-events:none}'
+    + '.lxt-pill{position:fixed;right:22px;bottom:calc(22px + env(safe-area-inset-bottom));z-index:100040;display:flex;align-items:center;gap:8px;height:40px;padding:0 15px 0 12px;border-radius:999px;background:var(--lxt-bg);border:1px solid var(--border);color:var(--text);font:600 13.5px/1 "Hanken Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;box-shadow:0 10px 28px rgba(0,0,0,.28);cursor:pointer;animation:lxtUp .4s ease both;transition:transform .15s,border-color .15s}'
+    + 'html[data-theme="light"] .lxt-pill{box-shadow:0 8px 22px rgba(15,15,20,.1)}.lxt-pill:hover{border-color:var(--text-soft);transform:translateY(-1px)}.lxt-pill svg{color:' + A.y + '}'
+    + '.lxt-flow{animation:lxtDash 1.4s linear infinite}.lxt-tw{animation:lxtTw 2.4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}.lxt-draw{stroke-dasharray:420;animation:lxtDraw 1.1s ease-out both}'
+    + '.lxt-grow{transform-origin:110px 147px;animation:lxtGrow .9s ease-out both}.lxt-grow2{transform-origin:84px 0;animation:lxtGrowX .8s ease-out both}'
+    + '.lxt-spin{transform-origin:center;transform-box:fill-box;animation:lxtSpin 30s linear infinite}.lxt-float{animation:lxtFloat 4s ease-in-out infinite}'
+    + '.lxt-pop{transform-box:fill-box;transform-origin:center;animation:lxtPop .45s .9s cubic-bezier(.3,1.6,.5,1) both}.lxt-pop2{animation:lxtFade .5s .35s ease both}'
+    + '.lxt-l1{animation:lxtFade .3s .15s both}.lxt-l2{animation:lxtFade .3s .7s both}.lxt-l3{animation:lxtFade .35s 1.2s both}'
+    + '@keyframes lxtFade{from{opacity:0}to{opacity:1}}@keyframes lxtUp{from{opacity:0;transform:translateY(16px) scale(.98)}to{opacity:1;transform:none}}'
+    + '@keyframes lxtIn{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}@keyframes lxtInB{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}'
+    + '@keyframes lxtFill{from{width:0}to{width:100%}}@keyframes lxtAur{0%{transform:translate(0,0) rotate(0)}100%{transform:translate(4%,-3%) rotate(8deg)}}'
+    + '@keyframes lxtDash{to{stroke-dashoffset:-20}}@keyframes lxtTw{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.6;transform:scale(.88)}}@keyframes lxtDraw{from{stroke-dashoffset:420}to{stroke-dashoffset:0}}'
+    + '@keyframes lxtGrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}@keyframes lxtGrowX{from{transform:scaleX(0)}to{transform:scaleX(1)}}@keyframes lxtSpin{to{transform:rotate(360deg)}}'
+    + '@keyframes lxtFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}@keyframes lxtPop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:scale(1)}}'
+    + '@keyframes lxtRing{to{stroke-dashoffset:0}}@keyframes lxtTick{to{stroke-dashoffset:0}}@keyframes lxtPulse{0%,100%{opacity:.6;transform:scale(1)}50%{opacity:1;transform:scale(1.08)}}'
+    + '@media (prefers-reduced-motion:reduce){.lxt-ov,.lxt-card,.lxt-step,.lxt-pill,.lxt-flow,.lxt-tw,.lxt-draw,.lxt-grow,.lxt-grow2,.lxt-spin,.lxt-float,.lxt-pop,.lxt-pop2,.lxt-l1,.lxt-l2,.lxt-l3,.lxt-vis:before,.lxt-check:before{animation:none!important}.lxt-bar i.on b{animation:none;width:100%}.lxt-check .c2,.lxt-check .tk{animation:none;stroke-dashoffset:0}}'
+    + '@media (max-width:640px){.lxt-ov{align-items:flex-end;padding:0}.lxt-card{max-width:none;border-radius:24px 24px 0 0;padding-bottom:env(safe-area-inset-bottom)}.lxt-vis{height:196px}.lxt-body{padding:18px 20px 24px}.lxt-t{font-size:20px}.lxt-done{padding:30px 22px 26px}@keyframes lxtUp{from{transform:translateY(60px)}to{transform:none}}}';
+
+  var ov = null, idx = 0, dir = 1, prevFocus = null, pill = null, curAddr = null;
+  var ARROW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
   function isPhone() { return !!document.querySelector('.nb-bar') || window.matchMedia('(max-width: 640px)').matches; }
   function style() { if (document.getElementById('lx-tour-css')) return; var s = document.createElement('style'); s.id = 'lx-tour-css'; s.textContent = CSS; document.head.appendChild(s); }
+  function bar(active) { var h = '<div class="lxt-bar" aria-hidden="true">'; for (var j = 0; j < STEPS.length; j++) h += '<i class="' + (j < active ? 'done' : j === active ? 'on' : '') + '"><b></b></i>'; return h + '</div>'; }
   function draw() {
-    var st = STEPS[idx], last = idx === STEPS.length - 1, dots = '';
-    for (var j = 0; j < STEPS.length; j++) dots += '<i class="' + (j === idx ? 'on' : '') + '"></i>';
-    ov.innerHTML = '<div class="lxt-card" role="dialog" aria-modal="true" aria-labelledby="lxtT"><div class="lxt-vis"><div class="lxt-step" style="width:100%;display:flex;justify-content:center">' + VIS[st[0]] + '</div></div>'
-      + '<div class="lxt-body"><div class="lxt-k"><span>' + st[1] + ' <b class="lxt-n">' + (idx + 1) + ' / ' + STEPS.length + '</b></span><button type="button" class="lxt-skip" data-a="close">' + (last ? 'Close' : 'Skip') + '</button></div>'
-      + '<div class="lxt-step"><h3 class="lxt-t" id="lxtT">' + st[2] + '</h3><p class="lxt-p">' + st[3] + '</p></div>'
-      + '<div class="lxt-foot"><div class="lxt-dots" aria-hidden="true">' + dots + '</div><div class="lxt-btns">' + (idx ? '<button type="button" class="lxt-b" data-a="back">Back</button>' : '')
-      + '<button type="button" class="lxt-b pri" data-a="next">' + (idx === 0 ? 'Take the tour' : last ? 'Start trading' : 'Next') + '</button></div></div></div></div>';
-    // focus stays inside the dialog for keyboard users without drawing a ring on a button nobody chose
-    var card = ov.querySelector('.lxt-card'); card.setAttribute('tabindex', '-1'); card.style.outline = 'none'; card.focus({ preventScroll: true });
+    var st = STEPS[idx], last = idx === STEPS.length - 1, cls = 'lxt-step' + (dir < 0 ? ' back' : '');
+    var addr = (idx === 0 && curAddr) ? '<div style="margin-top:14px"><span class="lxt-who"><i></i>Connected ' + short(curAddr) + '</span></div>' : '';
+    ov.innerHTML = '<div class="lxt-card" role="dialog" aria-modal="true" aria-labelledby="lxtT">' + bar(idx)
+      + '<div class="lxt-vis"><div class="' + cls + '" style="width:100%;display:flex;justify-content:center">' + VIS[st[0]] + '</div></div>'
+      + '<div class="lxt-body"><div class="lxt-k"><span class="lxt-kl"><span class="lxt-ki"><svg viewBox="0 0 24 24">' + ICON[st[0]] + '</svg></span>' + st[1] + ' <b class="lxt-n">' + (idx + 1) + ' / ' + STEPS.length + '</b></span>'
+      + '<button type="button" class="lxt-skip" data-a="close">Skip</button></div>'
+      + '<div class="' + cls + '"><h3 class="lxt-t" id="lxtT">' + st[2] + '</h3><p class="lxt-p">' + st[3] + '</p>' + addr + '</div>'
+      + '<div class="lxt-foot"><div class="lxt-btns">' + (idx ? '<button type="button" class="lxt-b" data-a="back">Back</button>' : '')
+      + '<button type="button" class="lxt-b pri" data-a="next">' + (idx === 0 ? 'Show me around' : last ? 'Finish' : 'Next') + ARROW + '</button></div></div></div></div>';
+    focusCard();
+  }
+  function focusCard() { var card = ov.querySelector('.lxt-card'); card.setAttribute('tabindex', '-1'); card.style.outline = 'none'; card.focus({ preventScroll: true }); }
+  function finish() {
+    if (curAddr) markSeen(curAddr);
+    var landing = here() === '/', menuWord = isPhone() ? 'the menu' : 'the Take the tour button';
+    var txt = landing ? 'Connect a wallet and everything you just saw is one tap away. You can replay this tour any time from ' + menuWord + '.'
+      : 'Your wallet is connected and everything you just saw is one tap away. You can replay this tour any time from ' + menuWord + '.';
+    ov.innerHTML = '<div class="lxt-card" role="dialog" aria-modal="true" aria-labelledby="lxtT">' + bar(STEPS.length)
+      + '<div class="lxt-done lxt-step"><div class="lxt-check"><svg viewBox="0 0 84 84"><circle class="c1" cx="42" cy="42" r="36"/><circle class="c2" cx="42" cy="42" r="36"/><path class="tk" d="M28 43l9 9 19-19"/></svg></div>'
+      + '<h3 class="lxt-t" id="lxtT">' + (landing ? 'Ready when you are' : 'You are all set') + '</h3><p class="lxt-p">' + txt + '</p>'
+      + '<div class="lxt-btns">' + (landing ? '<button type="button" class="lxt-b" data-a="close">Close</button><button type="button" class="lxt-b pri" data-a="launch">Get started' + ARROW + '</button>'
+        : '<button type="button" class="lxt-b pri" data-a="close">Explore LumosCore' + ARROW + '</button>') + '</div></div></div>';
+    focusCard(); confetti();
+  }
+  // a short burst from the middle of the screen, in the mint page's colours, gone after ~3s
+  function confetti() {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var cv = document.createElement('canvas'); cv.className = 'lxt-conf'; document.body.appendChild(cv);
+    var dpr = Math.min(2, window.devicePixelRatio || 1), W = innerWidth, H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    var g = cv.getContext('2d'); g.scale(dpr, dpr);
+    var cols = ['#ea6a2c', '#35c07f', '#ffb547', '#8b7bff', '#3fd0ea', '#ff5b8a'], P = [], ox = W / 2, oy = Math.min(H * 0.42, H - 260);
+    for (var i = 0; i < 140; i++) { var a = Math.random() * Math.PI * 2, v = 5 + Math.random() * 9; P.push({ x: ox, y: oy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 5, w: 5 + Math.random() * 6, h: 8 + Math.random() * 8, r: Math.random() * 6, vr: (Math.random() - .5) * .4, c: cols[i % cols.length], round: Math.random() < .25 }); }
+    var t0 = performance.now();
+    (function frame(t) {
+      var k = (t - t0) / 1000; g.clearRect(0, 0, W, H);
+      for (var j = 0; j < P.length; j++) { var p = P[j]; p.vy += .32; p.vx *= .985; p.vy *= .985; p.x += p.vx; p.y += p.vy; p.r += p.vr;
+        g.save(); g.globalAlpha = Math.max(0, 1 - Math.max(0, k - 1.8) / 1.2); g.translate(p.x, p.y); g.rotate(p.r); g.fillStyle = p.c;
+        if (p.round) { g.beginPath(); g.arc(0, 0, p.w / 2, 0, 7); g.fill(); } else g.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.r * 2)) + 1); g.restore(); }
+      if (k < 3.1) requestAnimationFrame(frame); else cv.remove();
+    })(t0);
   }
   function close() {
-    if (!ov) return; ov.remove(); ov = null; document.removeEventListener('keydown', onKey, true);
+    if (!ov) return; if (curAddr && here() === '/dashboard') markSeen(curAddr);
+    ov.remove(); ov = null; document.removeEventListener('keydown', onKey, true);
     document.documentElement.style.overflow = ''; showPill(); try { if (prevFocus && prevFocus.focus) prevFocus.focus(); } catch (e) {}
   }
   function onKey(e) {
     if (!ov) return;
     if (e.key === 'Escape') { e.preventDefault(); close(); }
-    else if (e.key === 'ArrowRight') { e.preventDefault(); go(1); }
-    else if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
+    else if (e.key === 'ArrowRight' && !ov.querySelector('.lxt-done')) { e.preventDefault(); go(1); }
+    else if (e.key === 'ArrowLeft' && !ov.querySelector('.lxt-done')) { e.preventDefault(); go(-1); }
     else if (e.key === 'Tab') { var f = ov.querySelectorAll('button'); if (!f.length) return; var a = f[0], z = f[f.length - 1];
       if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); } }
   }
-  function go(d) { var n = idx + d; if (n < 0) return; if (n >= STEPS.length) { close(); location.href = '/trade'; return; } idx = n; draw(); }
+  function go(d) { var n = idx + d; if (n < 0) return; dir = d; if (n >= STEPS.length) { finish(); return; } idx = n; draw(); }
+  function launch() {   // landing page: use the page's own Launch App button so its normal connect flow runs
+    var b = [].slice.call(document.querySelectorAll('a,button')).filter(function (x) { return /^\s*Launch App/.test(x.textContent || '') && !x.closest('.lxt-ov') && x.getBoundingClientRect().width > 0; })[0];
+    close(); if (b) b.click(); else location.href = '/dashboard';
+  }
   function open() {
-    style(); if (ov) return; set(KEY, '1'); hidePill(); idx = 0; prevFocus = document.activeElement;
+    style(); if (ov) return; hidePill(); idx = 0; dir = 1; prevFocus = document.activeElement;
+    curAddr = here() === '/dashboard' ? get('lumos.address') : null;
     ov = document.createElement('div'); ov.className = 'lxt-ov';
-    ov.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-a]'); if (!b) return; var a = b.getAttribute('data-a'); if (a === 'close') close(); else if (a === 'back') go(-1); else go(1); });
+    ov.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-a]'); if (!b) return; var a = b.getAttribute('data-a');
+      if (a === 'close') close(); else if (a === 'back') go(-1); else if (a === 'launch') launch(); else go(1); });
     document.body.appendChild(ov); document.documentElement.style.overflow = 'hidden'; document.addEventListener('keydown', onKey, true); draw();
   }
   window.lxOpenTour = open;
@@ -119,8 +207,10 @@
   function hidePill() { if (pill && pill.isConnected) pill.remove(); }
   function menuItem() {
     var menu = document.querySelector('.slide-menu'); if (!menu || menu.querySelector('.lxt-mi')) return;
-    // copy the look of the last menu row that has an icon (e.g. LUMOS Token), swap its icon and label
-    var links = [].slice.call(menu.querySelectorAll('a')).filter(function (a) { return a.textContent.trim() && a.querySelector('svg') && !/menu-close/.test(a.className); });
+    // copy the look of the last menu row that has an icon (e.g. LUMOS Token), swap its icon and label;
+    // the landing page's menu rows have no icons, so there the last plain text row (Rewards) is copied
+    var rows = [].slice.call(menu.querySelectorAll('a')).filter(function (a) { return a.textContent.trim() && !/menu-close/.test(a.className); });
+    var links = rows.filter(function (a) { return a.querySelector('svg'); }); if (!links.length) links = rows;
     var ref = links[links.length - 1]; if (!ref) return;
     var a = ref.cloneNode(true); a.classList.add('lxt-mi'); a.classList.remove('lx-mm-on'); a.removeAttribute('aria-current'); a.setAttribute('href', '#');
     var w = document.createTreeWalker(a, NodeFilter.SHOW_TEXT), t, lastT = null; while ((t = w.nextNode())) if (t.nodeValue.trim()) lastT = t;
@@ -130,14 +220,22 @@
     ref.parentNode.insertBefore(a, ref.nextSibling);
   }
   function blocked() { return !!document.querySelector('.modal-overlay.open, .lxw-bd, .lx-lhiw:not([hidden]), .lx-hiw:not([hidden])'); }
+  // open for a wallet that has not seen it yet, once nothing else is in the way
+  function maybeOpen() {
+    var addr = get('lumos.address'); if (!addr || ov) return;
+    if (seen(addr)) { showPill(); return; }
+    if (blocked()) { var t = 0, iv = setInterval(function () { if (!blocked() || ++t > 20) { clearInterval(iv); if (!blocked() && !seen(get('lumos.address') || '')) open(); else showPill(); } }, 500); return; }
+    open();
+  }
   function boot() {
-    if (location.pathname.replace(/\/+$/, '') !== '/dashboard') return;
+    if (here() === '/') { setTimeout(function () { if (here() === '/') showPill(); }, 1200); return; }   // landing: button only
+    if (here() !== '/dashboard') return;
     setTimeout(function () {
-      if (location.pathname.replace(/\/+$/, '') !== '/dashboard') return;   // sent away: no wallet connected
-      if (!get('lumos.address')) return;
-      if (get(KEY) === '1') { showPill(); return; }
-      if (blocked()) { var t = 0, iv = setInterval(function () { if (!blocked() || ++t > 20) { clearInterval(iv); if (!blocked()) open(); else showPill(); } }, 500); return; }
-      open();
+      if (here() !== '/dashboard') return;   // sent away: no wallet connected
+      maybeOpen();
+      // a wallet switched on this page without a reload gets its own first-time tour
+      var last = get('lumos.address');
+      setInterval(function () { var a = get('lumos.address'); if (a && a !== last) { last = a; if (!ov) setTimeout(maybeOpen, 1200); } }, 2000);
     }, 1400);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
