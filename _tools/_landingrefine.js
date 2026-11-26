@@ -67,7 +67,7 @@ const COPY = [
     from: 'One Interface. Multiple chains. Zero tab-switching.',
     // Was Title Case and three staccato fragments. The count is the interesting fact and it is one
     // the page can be held to, so the count leads.
-    to: 'Six products, one account.'
+    to: 'Seven products, one account.'   // 7th card AI assistant (MCP), RAZA 2026-11-27
   },
   {
     what: 'products sub',
@@ -82,12 +82,12 @@ const COPY = [
     // "Why Choose X?" is a template heading and a question the page then answers about itself.
     // The four items under it are claims with numbers in them, aimed at someone deciding whether to
     // connect a wallet, so the heading frames them as checkable rather than as selling points.
-    to: 'Worth checking before you connect.'
+    to: 'Why Choose LumosCore'   // RAZA 2026-11-27 asked for this heading back (no question mark)
   },
   {
     what: 'why sub',
     from: 'One place for everything multichain, without giving up custody of anything.',
-    to: 'Four claims, each one you can verify yourself.'
+    to: 'Six reasons, each one you can check yourself.'
   },
   {
     what: 'final CTA sub',

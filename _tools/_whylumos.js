@@ -27,8 +27,8 @@ const B = String.fromCharCode(92);
 // most template-shaped heading on the landing page. The four items under it are claims with numbers
 // in them aimed at someone deciding whether to connect a wallet, so the heading frames them as
 // checkable rather than as selling points.
-const HEAD = 'Worth checking before you connect.';
-const SUB = 'Four claims, each one you can verify yourself.';
+const HEAD = 'Why Choose LumosCore';   // RAZA 2026-11-27
+const SUB = 'Six reasons, each one you can check yourself.';
 
 // Duotone, matching the product cards: a filled plate of the same colour under a stroked outline, so
 // the weight comes from an area rather than a hairline. The monoline set this replaces was drawn at
@@ -93,6 +93,22 @@ const CARDS = [
     title: 'Built for more than one chain',
     body: 'Stellar, the XRP Ledger and NEAR today, with more to come. One account, one interface, '
       + 'and every new network arrives as somewhere else to explore rather than another tool to learn.'
+  },
+  {
+    key: 'curated',
+    icon: ICON(duo('M12 2.6l2.4 1.8 3-.1.9 2.9 2.4 1.8-1 2.8 1 2.8-2.4 1.8-.9 2.9-3-.1L12 21.4l-2.4-1.8-3 .1-.9-2.9-2.4-1.8 1-2.8-1-2.8 2.4-1.8.9-2.9 3 .1z')
+      + line('M8.8 12.2l2.2 2.2 4.2-4.4', 2.2)),
+    title: 'Curated listings',
+    body: 'Tokens are reviewed by a person before they are listed, and obvious scams are kept out. '
+      + 'The verified tick is never given automatically.'
+  },
+  {
+    key: 'creators',
+    icon: ICON(duo('M12 3.2a8.8 8.8 0 1 0 0 17.6a8.8 8.8 0 1 0 0-17.6z') + line('M15 9l-6 6', 2)
+      + '<circle cx="9.2" cy="9.2" r="1.5" fill="currentColor"/><circle cx="14.8" cy="14.8" r="1.5" fill="currentColor"/>'),
+    title: 'Token creators share the fee',
+    body: 'Launch a token on LumosCore and you receive 30–70% of our fee on every trade of it, paid inside '
+      + 'the trade itself, on every network.'
   }
 ];
 
