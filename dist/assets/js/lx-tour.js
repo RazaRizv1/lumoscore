@@ -122,6 +122,25 @@
     + '@keyframes lxtFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}@keyframes lxtPop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:scale(1)}}'
     + '@keyframes lxtRing{to{stroke-dashoffset:0}}@keyframes lxtTick{to{stroke-dashoffset:0}}@keyframes lxtPulse{0%,100%{opacity:.6;transform:scale(1)}50%{opacity:1;transform:scale(1.08)}}'
     + '@media (prefers-reduced-motion:reduce){.lxt-ov,.lxt-card,.lxt-step,.lxt-pill,.lxt-flow,.lxt-tw,.lxt-draw,.lxt-grow,.lxt-grow2,.lxt-spin,.lxt-float,.lxt-pop,.lxt-pop2,.lxt-l1,.lxt-l2,.lxt-l3,.lxt-vis:before,.lxt-check:before{animation:none!important}.lxt-bar i.on b{animation:none;width:100%}.lxt-check .c2,.lxt-check .tk{animation:none;stroke-dashoffset:0}}'
+    // v3 (RAZA 2026-11-27 "make the tour more attractive and modernistic"): frosted-glass card with a light hairline edge,
+    // and on desktop a SPOTLIGHT on the matching sidebar item with the card gliding beside it.
+    + '.lxt-card{background:rgba(22,22,27,.78);-webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%);box-shadow:0 40px 100px -20px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.04)}'
+    + '.lxt-card:after{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;z-index:3;background:linear-gradient(160deg,rgba(255,255,255,.28),rgba(255,255,255,.04) 38%,rgba(255,255,255,0) 60%,rgba(255,255,255,.12));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}'
+    + 'html[data-theme="light"] .lxt-card{background:rgba(255,255,255,.8);box-shadow:0 40px 90px -24px rgba(15,15,20,.32),0 0 0 1px rgba(15,15,20,.05)}'
+    + 'html[data-theme="light"] .lxt-card:after{background:linear-gradient(160deg,rgba(255,255,255,.95),rgba(255,255,255,.2) 40%,rgba(15,15,20,.05))}'
+    + '.lxt-t{font-size:25px;letter-spacing:-.025em}'
+    + '.lxt-ov.lxt-spotmode{background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none}'
+    + '.lxt-spot{position:fixed;border-radius:12px;pointer-events:none;z-index:1;box-shadow:0 0 0 9999px rgba(6,6,8,.64);transition:left .5s cubic-bezier(.2,.8,.2,1),top .5s cubic-bezier(.2,.8,.2,1),width .5s cubic-bezier(.2,.8,.2,1),height .5s cubic-bezier(.2,.8,.2,1);animation:lxtFade .3s ease both}'
+    + '.lxt-spot:after{content:"";position:absolute;inset:-3px;border-radius:14px;border:1.5px solid rgba(255,255,255,.75);animation:lxtRingP 1.9s ease-out infinite}'
+    + 'html[data-theme="light"] .lxt-spot{box-shadow:0 0 0 9999px rgba(15,15,20,.38)}html[data-theme="light"] .lxt-spot:after{border-color:rgba(255,255,255,.95)}'
+    + '.lxt-line{position:fixed;height:1.5px;z-index:1;pointer-events:none;background:linear-gradient(90deg,rgba(255,255,255,.8),rgba(255,255,255,.15));transition:left .5s cubic-bezier(.2,.8,.2,1),top .5s cubic-bezier(.2,.8,.2,1),width .5s cubic-bezier(.2,.8,.2,1)}'
+    + '.lxt-line:before{content:"";position:absolute;left:-3px;top:-2.5px;width:6.5px;height:6.5px;border-radius:50%;background:#fff;box-shadow:0 0 10px rgba(255,255,255,.8)}'
+    + '.lxt-spotmode .lxt-card{position:fixed;z-index:2;width:440px;max-width:calc(100vw - 32px);animation:none;transition:left .5s cubic-bezier(.2,.8,.2,1),top .5s cubic-bezier(.2,.8,.2,1)}'
+    + '.lxt-spotmode .lxt-card{background:rgba(22,22,27,.94)}html[data-theme="light"] .lxt-spotmode .lxt-card{background:rgba(255,255,255,.96)}'
+    + '.lxt-ov:not(.lxt-spotmode):before{content:"";position:absolute;width:760px;height:560px;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;background:radial-gradient(closest-side,rgba(255,255,255,.07),rgba(255,255,255,0));animation:lxtFade .5s ease both}'
+    + '.lxt-spotmode .lxt-vis{height:176px}.lxt-spotmode .lxt-vis svg{height:150px}'
+    + '@keyframes lxtRingP{0%{opacity:.95;box-shadow:0 0 0 0 rgba(255,255,255,.45)}100%{opacity:.35;box-shadow:0 0 0 12px rgba(255,255,255,0)}}'
+    + '@media (prefers-reduced-motion:reduce){.lxt-spot,.lxt-spot:after,.lxt-line,.lxt-spotmode .lxt-card{animation:none!important;transition:none!important}}'
     + '@media (max-width:640px){.lxt-ov{align-items:flex-end;padding:0}.lxt-card{max-width:none;border-radius:24px 24px 0 0;padding-bottom:env(safe-area-inset-bottom)}.lxt-vis{height:196px}.lxt-body{padding:18px 20px 24px}.lxt-t{font-size:20px}.lxt-done{padding:30px 22px 26px}@keyframes lxtUp{from{transform:translateY(60px)}to{transform:none}}}';
 
   var ov = null, idx = 0, dir = 1, prevFocus = null, pill = null, curAddr = null;
@@ -129,21 +148,51 @@
   function isPhone() { return !!document.querySelector('.nb-bar') || window.matchMedia('(max-width: 640px)').matches; }
   function style() { if (document.getElementById('lx-tour-css')) return; var s = document.createElement('style'); s.id = 'lx-tour-css'; s.textContent = CSS; document.head.appendChild(s); }
   function bar(active) { var h = '<div class="lxt-bar" aria-hidden="true">'; for (var j = 0; j < STEPS.length; j++) h += '<i class="' + (j < active ? 'done' : j === active ? 'on' : '') + '"><b></b></i>'; return h + '</div>'; }
+  // desktop only: the sidebar row this step is about (null = centred card)
+  var NAV = { trade: 'Trade', pools: 'Pools', bridge: 'Bridge', launch: 'Launchpad', wallet: 'Wallet', mcp: 'MCP' };
+  function target(key) {
+    if (isPhone() || !NAV[key]) return null;
+    var side = document.querySelector('aside.nx-side'); if (!side || side.getBoundingClientRect().width < 40) return null;
+    var rows = side.querySelectorAll('a'), want = NAV[key].toLowerCase();
+    for (var i = 0; i < rows.length; i++) { var t = (rows[i].textContent || '').replace(/\s+/g, ' ').trim().toLowerCase(); var r = rows[i].getBoundingClientRect();
+      if (t === want && r.width > 0 && r.height > 0) return rows[i]; }
+    return null;
+  }
+  var lastPos = null;
+  function place(el) {
+    var card = ov && ov.querySelector('.lxt-card'), spot = ov && ov.querySelector('.lxt-spot'), line = ov && ov.querySelector('.lxt-line');
+    if (!card || !spot || !el) return;
+    var r = el.getBoundingClientRect(), pad = 6, gap = 30, ch = card.offsetHeight;
+    var s = { x: r.left - pad, y: r.top - pad, w: r.width + pad * 2, h: r.height + pad * 2 };
+    var cx = s.x + s.w + gap, cy = Math.max(16, Math.min(innerHeight - ch - 16, r.top + r.height / 2 - ch / 2)), ly = r.top + r.height / 2;
+    var to = { sx: s.x, sy: s.y, sw: s.w, sh: s.h, cx: cx, cy: cy, ly: ly };
+    function put(p) {
+      spot.style.left = p.sx + 'px'; spot.style.top = p.sy + 'px'; spot.style.width = p.sw + 'px'; spot.style.height = p.sh + 'px';
+      card.style.left = p.cx + 'px'; card.style.top = p.cy + 'px';
+      line.style.left = (p.sx + p.sw) + 'px'; line.style.top = p.ly + 'px'; line.style.width = (p.cx - p.sx - p.sw) + 'px';
+    }
+    if (lastPos) { put(lastPos); void card.offsetHeight; requestAnimationFrame(function () { put(to); }); } else put(to);
+    lastPos = to;
+  }
   function draw() {
     var st = STEPS[idx], last = idx === STEPS.length - 1, cls = 'lxt-step' + (dir < 0 ? ' back' : '');
     var addr = (idx === 0 && curAddr) ? '<div style="margin-top:14px"><span class="lxt-who"><i></i>Connected ' + short(curAddr) + '</span></div>' : '';
-    ov.innerHTML = '<div class="lxt-card" role="dialog" aria-modal="true" aria-labelledby="lxtT">' + bar(idx)
+    var el = target(st[0]); ov.classList.toggle('lxt-spotmode', !!el); if (!el) lastPos = null;
+    ov.innerHTML = (el ? '<i class="lxt-spot" aria-hidden="true"></i><i class="lxt-line" aria-hidden="true"></i>' : '') + '<div class="lxt-card" role="dialog" aria-modal="true" aria-labelledby="lxtT">' + bar(idx)
       + '<div class="lxt-vis"><div class="' + cls + '" style="width:100%;display:flex;justify-content:center">' + VIS[st[0]] + '</div></div>'
       + '<div class="lxt-body"><div class="lxt-k"><span class="lxt-kl"><span class="lxt-ki"><svg viewBox="0 0 24 24">' + ICON[st[0]] + '</svg></span>' + st[1] + ' <b class="lxt-n">' + (idx + 1) + ' / ' + STEPS.length + '</b></span>'
       + '<button type="button" class="lxt-skip" data-a="close">Skip</button></div>'
       + '<div class="' + cls + '"><h3 class="lxt-t" id="lxtT">' + st[2] + '</h3><p class="lxt-p">' + st[3] + '</p>' + addr + '</div>'
       + '<div class="lxt-foot"><div class="lxt-btns">' + (idx ? '<button type="button" class="lxt-b" data-a="back">Back</button>' : '')
       + '<button type="button" class="lxt-b pri" data-a="next">' + (idx === 0 ? 'Show me around' : last ? 'Finish' : 'Next') + ARROW + '</button></div></div></div></div>';
+    if (el) place(el);
     focusCard();
   }
+  function onResize() { if (!ov || ov.querySelector('.lxt-done')) return; var el = target(STEPS[idx][0]); if (el && ov.classList.contains('lxt-spotmode')) { lastPos = null; place(el); } else if (!!el !== ov.classList.contains('lxt-spotmode')) draw(); }
   function focusCard() { var card = ov.querySelector('.lxt-card'); card.setAttribute('tabindex', '-1'); card.style.outline = 'none'; card.focus({ preventScroll: true }); }
   function finish() {
     if (curAddr) markSeen(curAddr);
+    ov.classList.remove('lxt-spotmode'); lastPos = null;
     var landing = here() === '/', menuWord = isPhone() ? 'the menu' : 'the Take the tour button';
     var txt = landing ? 'Connect a wallet and everything you just saw is one tap away. You can replay this tour any time from ' + menuWord + '.'
       : 'Your wallet is connected and everything you just saw is one tap away. You can replay this tour any time from ' + menuWord + '.';
@@ -173,7 +222,7 @@
   }
   function close() {
     if (!ov) return; if (curAddr && here() === '/dashboard') markSeen(curAddr);
-    ov.remove(); ov = null; document.removeEventListener('keydown', onKey, true);
+    ov.remove(); ov = null; lastPos = null; document.removeEventListener('keydown', onKey, true); window.removeEventListener('resize', onResize);
     document.documentElement.style.overflow = ''; showPill(); try { if (prevFocus && prevFocus.focus) prevFocus.focus(); } catch (e) {}
   }
   function onKey(e) {
@@ -195,7 +244,7 @@
     ov = document.createElement('div'); ov.className = 'lxt-ov';
     ov.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-a]'); if (!b) return; var a = b.getAttribute('data-a');
       if (a === 'close') close(); else if (a === 'back') go(-1); else if (a === 'launch') launch(); else go(1); });
-    document.body.appendChild(ov); document.documentElement.style.overflow = 'hidden'; document.addEventListener('keydown', onKey, true); draw();
+    document.body.appendChild(ov); document.documentElement.style.overflow = 'hidden'; document.addEventListener('keydown', onKey, true); window.addEventListener('resize', onResize); draw();
   }
   window.lxOpenTour = open;
   var STAR = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2c.4 4.6 2.4 6.6 7 7-4.6.4-6.6 2.4-7 7-.4-4.6-2.4-6.6-7-7 4.6-.4 6.6-2.4 7-7z"/></svg>';
