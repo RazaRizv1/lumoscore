@@ -26,13 +26,26 @@
   function ring(cx, cy, r, o, dash) { return '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="currentColor" stroke-opacity="' + o + '"' + (dash ? ' stroke-dasharray="' + dash + '"' : '') + '/>'; }
   function chip(x, y, w, label, dot) { return '<g><rect x="' + x + '" y="' + y + '" width="' + w + '" height="30" rx="15" fill="var(--lxt-tile)" stroke="var(--border)"/><circle cx="' + (x + 16) + '" cy="' + (y + 15) + '" r="4.5" fill="' + dot + '"/><text x="' + (x + 28) + '" y="' + (y + 20) + '" font-size="12.5" font-weight="600" fill="var(--text)">' + label + '</text></g>'; }
   function tok(cx, cy, r, label, fill) { return '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="' + fill + '" stroke="var(--lxt-bg)" stroke-width="3"/><text x="' + cx + '" y="' + (cy + r * 0.2) + '" font-size="' + (r * 0.55) + '" font-weight="700" fill="#fff" text-anchor="middle">' + label + '</text>'; }
+  // v4: staggered entrance for one piece of a visual (opacity + a small rise); delay in seconds
+  function S(d, inner) { return '<g class="lxt-s" style="animation-delay:' + d + 's">' + inner + '</g>'; }
+  // one asset row of the wallet visual: coin, name, amount, value
+  function row(x, y, col, letter, name, amt, val) {
+    var coin = col ? '<circle cx="' + (x + 10) + '" cy="' + y + '" r="10" fill="' + col + '"/><text x="' + (x + 10) + '" y="' + (y + 4) + '" font-size="10" font-weight="800" fill="#fff" text-anchor="middle">' + letter + '</text>'
+      : '<image href="/assets/tokens/lumos.png" x="' + x + '" y="' + (y - 10) + '" width="20" height="20"/>';
+    return '<line x1="' + x + '" y1="' + (y - 14) + '" x2="' + (x + 352) + '" y2="' + (y - 14) + '" stroke="var(--border)"/>' + coin
+      + '<text x="' + (x + 30) + '" y="' + (y + 4) + '" font-size="12" font-weight="700" fill="var(--text)">' + name + '</text>'
+      + '<text x="' + (x + 230) + '" y="' + (y + 4) + '" font-size="11.5" font-weight="600" fill="var(--text-soft)" text-anchor="end">' + amt + '</text>'
+      + '<text x="' + (x + 352) + '" y="' + (y + 4) + '" font-size="12" font-weight="700" fill="var(--text)" text-anchor="end">' + val + '</text>';
+  }
   var VIS = {
     welcome: '<svg viewBox="0 0 440 180"><g class="lxt-spin">' + ring(220, 90, 76, .07, '1 9') + '</g>' + ring(220, 90, 58, .1) + '<circle cx="220" cy="90" r="44" fill="var(--lxt-tile)" stroke="var(--border)"/><image href="/assets/tokens/lumos.png" x="190" y="60" width="60" height="60"/>'
       + '<g class="lxt-float"><circle cx="318" cy="46" r="5" fill="' + A.y + '"/><circle cx="128" cy="138" r="4" fill="' + A.c + '"/><circle cx="316" cy="142" r="3.5" fill="' + A.g + '"/><circle cx="118" cy="50" r="3" fill="' + A.p + '"/></g></svg>',
     trade: '<svg viewBox="0 0 440 180"><rect x="40" y="26" width="360" height="128" rx="16" fill="var(--lxt-tile)" stroke="var(--border)"/>'
       + '<path d="M62 126 L102 114 L138 120 L176 96 L214 102 L252 76 L290 84 L330 60 L378 52 L378 142 L62 142Z" fill="' + A.g + '" fill-opacity=".08"/>'
       + '<path class="lxt-draw" d="M62 126 L102 114 L138 120 L176 96 L214 102 L252 76 L290 84 L330 60 L378 52" fill="none" stroke="' + A.g + '" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle class="lxt-pop" cx="378" cy="52" r="5" fill="' + A.g + '"/>'
-      + '<g class="lxt-pop2" transform="translate(58 42)"><rect width="128" height="34" rx="17" fill="var(--lxt-bg)" stroke="var(--border)"/><circle cx="17" cy="17" r="10" fill="#2775ca"/><circle cx="33" cy="17" r="10" fill="' + A.p + '" stroke="var(--lxt-bg)" stroke-width="2"/><text x="50" y="22" font-size="12.5" font-weight="700" fill="var(--text)">Best route</text></g></svg>',
+      + '<g class="lxt-pop2" transform="translate(58 42)"><rect width="128" height="34" rx="17" fill="var(--lxt-bg)" stroke="var(--border)"/><circle cx="17" cy="17" r="10" fill="#2775ca"/><circle cx="33" cy="17" r="10" fill="' + A.p + '" stroke="var(--lxt-bg)" stroke-width="2"/><text x="50" y="22" font-size="12.5" font-weight="700" fill="var(--text)">Best route</text></g>'
+      // v4 (RAZA 2026-11-27 "mention that 0.2% only and 0.1% with 250,000 LUMOS")
+      + '<g transform="translate(236 104)">' + S(1.0, '<rect width="150" height="40" rx="12" fill="var(--lxt-bg)" stroke="var(--border)"/><text x="14" y="18" font-size="13.5" font-weight="800" fill="var(--text)">0.2% fee</text><text x="14" y="32" font-size="9.5" font-weight="600" fill="var(--text-soft)">0.1% with 250,000 LUMOS</text>') + '</g></svg>',
     pools: '<svg viewBox="0 0 440 180">' + ring(220, 82, 70, .06) + '<g class="lxt-float">' + tok(194, 82, 38, 'A', '#2775ca') + tok(246, 82, 38, 'B', '#7c5cff') + '</g>'
       + '<rect x="110" y="142" width="220" height="10" rx="5" fill="var(--lxt-tile)" stroke="var(--border)"/><rect class="lxt-grow" x="110" y="142" width="132" height="10" rx="5" fill="' + A.c + '" fill-opacity=".85"/>'
       + '<g class="lxt-pop2">' + chip(318, 24, 96, 'Add', A.g) + chip(26, 24, 112, 'Withdraw', A.y) + '</g></svg>',
@@ -41,14 +54,35 @@
       + '<path id="lxtArc" class="lxt-flow" d="M128 94 C 182 22, 258 22, 312 94" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="2" stroke-dasharray="2 8" stroke-linecap="round"/>'
       + '<circle r="16" fill="' + A.c + '" fill-opacity=".16"><animateMotion dur="2.4s" repeatCount="indefinite" path="M128 94 C 182 22, 258 22, 312 94"/></circle><circle r="8" fill="' + A.c + '"><animateMotion dur="2.4s" repeatCount="indefinite" path="M128 94 C 182 22, 258 22, 312 94"/></circle>'
       + '<g class="lxt-pop2">' + chip(150, 138, 140, 'Routes compared', A.y) + '</g></svg>',
-    launch: '<svg viewBox="0 0 440 180">' + '<g class="lxt-spin">' + ring(150, 84, 62, .08, '1 8') + '</g><circle cx="150" cy="84" r="42" fill="var(--lxt-tile)" stroke="var(--border)"/>'
-      + '<path class="lxt-tw" d="M150 60 C152 79 155 81 174 84 C155 87 152 89 150 108 C148 89 145 87 126 84 C145 81 148 79 150 60Z" fill="' + A.y + '"/>'
-      + '<g class="lxt-pop"><rect x="104" y="140" width="92" height="26" rx="13" fill="rgba(31,169,104,.14)" stroke="rgba(31,169,104,.45)"/><text x="150" y="157.5" font-size="12" font-weight="700" fill="' + A.g + '" text-anchor="middle">Minted</text></g>'
-      + '<g class="lxt-pop2" transform="translate(232 46)"><rect width="184" height="86" rx="14" fill="var(--lxt-tile)" stroke="var(--border)"/><text x="16" y="28" font-size="12" font-weight="600" fill="var(--text-soft)">Minter fee share</text><text x="16" y="62" font-size="27" font-weight="800" fill="var(--text)">up to 70%</text></g></svg>',
-    wallet: '<svg viewBox="0 0 440 180"><rect x="60" y="24" width="320" height="132" rx="16" fill="var(--lxt-tile)" stroke="var(--border)"/>'
-      + '<text x="84" y="56" font-size="12" font-weight="600" fill="var(--text-soft)">Portfolio</text><rect x="84" y="68" width="132" height="16" rx="5" fill="currentColor" fill-opacity=".16"/>'
-      + '<rect class="lxt-grow2" x="84" y="104" width="190" height="9" rx="4.5" fill="currentColor" fill-opacity=".08"/><rect class="lxt-grow2" x="84" y="122" width="150" height="9" rx="4.5" fill="currentColor" fill-opacity=".08"/>'
-      + '<g class="lxt-pop2" transform="translate(262 42)"><rect width="100" height="32" rx="16" fill="rgba(31,169,104,.14)" stroke="rgba(31,169,104,.45)"/><text x="50" y="21" font-size="12.5" font-weight="700" fill="' + A.g + '" text-anchor="middle">+ LUMOS</text></g></svg>',
+    // v4 (RAZA 2026-11-27 "I hate the launchpad animation. it doesn't explain anything"): the actual flow -- name a token,
+    // press Launch for $25, and it comes out live with its first pool and the minter fee share.
+    launch: '<svg viewBox="0 0 440 180"><defs><clipPath id="lxtTc"><rect x="22" y="36" width="0" height="20"><animate attributeName="width" from="0" to="74" begin="0.35s" dur="0.7s" fill="freeze"/></rect></clipPath></defs>'
+      + '<g transform="translate(20 18)">' + S(0, '<rect width="182" height="144" rx="14" fill="var(--lxt-tile)" stroke="var(--border)"/>'
+        + '<text x="14" y="22" font-size="9.5" font-weight="700" letter-spacing=".08em" fill="var(--text-soft)">NEW TOKEN</text>'
+        + '<rect x="12" y="32" width="158" height="28" rx="8" fill="var(--lxt-bg)" stroke="var(--border)"/>'
+        + '<text x="24" y="50.5" font-size="12.5" font-weight="700" fill="var(--text)" clip-path="url(#lxtTc)">MYTOKEN</text>'
+        + '<rect class="lxt-caret" x="24" y="40" width="1.6" height="14" rx=".8" fill="var(--text)"><animate attributeName="x" from="24" to="89" begin="0.35s" dur="0.7s" fill="freeze"/></rect>')
+        + S(0.9, '<rect x="12" y="66" width="158" height="28" rx="8" fill="var(--lxt-bg)" stroke="var(--border)"/><text x="24" y="84.5" font-size="11.5" font-weight="600" fill="var(--text-soft)">Supply  1,000,000</text>')
+        + S(1.15, '<g class="lxt-press"><rect x="12" y="104" width="158" height="28" rx="9" fill="#ea6a2c"/><text x="91" y="122.5" font-size="12.5" font-weight="800" fill="#fff" text-anchor="middle">Launch for $25</text></g>')
+      + '</g>'
+      + S(1.75, '<path d="M210 90 H236 M229 83 L236 90 L229 97" fill="none" stroke="var(--text-soft)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>')
+      + '<g transform="translate(244 26)">' + S(1.95, '<rect width="176" height="128" rx="14" fill="var(--lxt-tile)" stroke="var(--border)"/>'
+        + '<circle cx="30" cy="32" r="17" fill="#7c5cff"/><text x="30" y="37" font-size="14" font-weight="800" fill="#fff" text-anchor="middle">M</text>'
+        + '<text x="56" y="29" font-size="13" font-weight="800" fill="var(--text)">MYTOKEN</text><text x="56" y="44" font-size="10" font-weight="600" fill="var(--text-soft)">Live on the DEX</text>')
+        + S(2.25, '<rect x="12" y="62" width="152" height="26" rx="13" fill="rgba(31,169,104,.14)" stroke="rgba(31,169,104,.45)"/><path d="M24 75 l4 4 8-8" fill="none" stroke="' + A.g + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><text x="42" y="79" font-size="11.5" font-weight="700" fill="' + A.g + '">First pool created</text>')
+        + S(2.55, '<rect x="12" y="94" width="152" height="26" rx="13" fill="var(--lxt-bg)" stroke="var(--border)"/><circle cx="26" cy="107" r="4.5" fill="' + A.y + '"/><text x="38" y="111" font-size="11.5" font-weight="700" fill="var(--text)">Fee share up to 70%</text>')
+      + '</g></svg>',
+    // v4 (RAZA: "Wallet animation can be so much better. its just empty"): a portfolio with its value, a chart that draws,
+    // assets sliding in, and the rewards badge.
+    wallet: '<svg viewBox="0 0 440 180">'
+      + S(0, '<rect x="24" y="12" width="392" height="156" rx="16" fill="var(--lxt-tile)" stroke="var(--border)"/>'
+        + '<text x="44" y="38" font-size="10.5" font-weight="700" letter-spacing=".06em" fill="var(--text-soft)">PORTFOLIO</text>')
+      + S(0.15, '<text x="44" y="64" font-size="23" font-weight="800" fill="var(--text)">$8,405.12</text><rect x="160" y="50" width="52" height="20" rx="10" fill="rgba(31,169,104,.14)"/><text x="186" y="64" font-size="10.5" font-weight="700" fill="' + A.g + '" text-anchor="middle">+2.4%</text>')
+      + '<path class="lxt-draw" d="M226 62 L238 58 L248 61 L260 50 L272 53 L284 44 L296 40" fill="none" stroke="' + A.g + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>'
+      + '<g transform="translate(296 30)">' + S(1.15, '<rect width="114" height="26" rx="13" fill="var(--lxt-bg)" stroke="rgba(31,169,104,.45)"/><circle cx="14" cy="13" r="4" fill="' + A.g + '"/><text x="24" y="17.5" font-size="10.5" font-weight="700" fill="var(--text)">LUMOS rewards</text>') + '</g>'
+      + S(0.45, row(44, 90, '#2775ca', 'U', 'USDC', '4,200.00', '$4,200.00'))
+      + S(0.6, row(44, 117, null, '', 'LUMOS', '250,000', '$725.12'))
+      + S(0.75, row(44, 144, '#3f7bd9', 'E', 'EURC', '3,180.00', '$3,480.00')) + '</svg>',
     mcp: '<svg viewBox="0 0 440 180"><rect x="44" y="18" width="352" height="144" rx="14" fill="var(--lxt-term)" stroke="var(--border)"/>'
       + '<circle cx="64" cy="36" r="4.5" fill="#ff5f57"/><circle cx="80" cy="36" r="4.5" fill="#febc2e"/><circle cx="96" cy="36" r="4.5" fill="#28c840"/>'
       + '<text class="lxt-l1" x="64" y="74" font-size="13" font-family="JetBrains Mono, monospace" fill="#c9c7d1"><tspan fill="' + A.c + '">you</tspan>  swap 100 USDC for LUMOS</text>'
@@ -66,11 +100,11 @@
   };
   var STEPS = [
     ['welcome', 'Welcome', 'Welcome to LumosCore', 'Trade, provide liquidity, launch tokens and move assets across networks, all from your own wallet. Here is a quick look around.'],
-    ['trade', 'Trade', 'Swap at the best rate', 'Swap any listed asset. LumosCore compares routes for you and shows what you get before you sign.'],
+    ['trade', 'Trade', 'Swap at the best rate', 'Swap any listed asset. LumosCore compares routes and shows what you get before you sign. The fee is a flat 0.2% per trade, or 0.1% when you hold 250,000 LUMOS.'],
     ['pools', 'Pools', 'Manage your liquidity', 'Add a token pair to a pool, see your position, and withdraw any time.'],
     ['bridge', 'Bridge', 'Move assets across networks', 'Pick a destination and an asset. Every route that gets there is shown with its cost and timing.'],
-    ['launch', 'Launchpad', 'Launch your own token', 'Create a token and its first pool in one transaction, no code. As the minter, you receive up to 70% of the fees LumosCore collects on its trades.'],
-    ['wallet', 'Wallet and Rewards', 'Everything you hold, in one place', 'Balances, pools and activity at a glance. Hold or provide LUMOS liquidity and receive LUMOS rewards every round.'],
+    ['launch', 'Launchpad', 'Launch your own token', 'Create a token and its first pool in one transaction for just $25, no code needed. As the minter, you receive up to 70% of the fees LumosCore collects on its trades.'],
+    ['wallet', 'Wallet and Rewards', 'Everything you hold, in one place', 'See every balance, pool position and open order with its value. Send, receive or swap from the same screen, and follow the LUMOS rewards you collect each round.'],
     ['mcp', 'MCP', 'Let your AI agent help', 'Connect an AI agent to LumosCore. It prepares swaps, quotes and launches, and nothing moves until you sign in your wallet.']
   ];
   var CSS = ':root{--lxt-bg:var(--surface,#131317);--lxt-tile:var(--surface-2,#1a1a1f);--lxt-term:#0b0b0e}'
@@ -141,6 +175,22 @@
     + '.lxt-spotmode .lxt-vis{height:176px}.lxt-spotmode .lxt-vis svg{height:150px}'
     + '@keyframes lxtRingP{0%{opacity:.95;box-shadow:0 0 0 0 rgba(255,255,255,.45)}100%{opacity:.35;box-shadow:0 0 0 12px rgba(255,255,255,0)}}'
     + '@media (prefers-reduced-motion:reduce){.lxt-spot,.lxt-spot:after,.lxt-line,.lxt-spotmode .lxt-card{animation:none!important;transition:none!important}}'
+    // v4 (RAZA 2026-11-27): GREEN progress bar with a moving sheen and glow; smoother step changes; staggered visuals
+    + '.lxt-bar{gap:5px;padding:13px 18px 0}.lxt-bar i{height:4px;border-radius:4px;background:rgba(140,145,165,.2)}'
+    + '.lxt-bar i b{border-radius:4px;background:linear-gradient(90deg,#14915a,#2fd389 60%,#7cf0b8)}'
+    + '.lxt-bar i.on b{box-shadow:0 0 10px rgba(47,211,137,.55);animation:lxtFill .7s cubic-bezier(.22,1,.36,1) forwards}'
+    + '.lxt-bar i.on b:after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(90deg,transparent,rgba(255,255,255,.65),transparent);background-size:40% 100%;background-repeat:no-repeat;animation:lxtSheen 1.8s .7s ease-in-out infinite}'
+    + 'html[data-theme="light"] .lxt-bar i{background:rgba(20,22,30,.1)}'
+    + '@keyframes lxtSheen{0%{background-position:-40% 0}100%{background-position:140% 0}}'
+    + '.lxt-step{animation:lxtIn4 .55s cubic-bezier(.22,1,.36,1) both}.lxt-step.back{animation-name:lxtIn4B}'
+    + '.lxt-body .lxt-step .lxt-t{animation:lxtRise .5s .05s cubic-bezier(.22,1,.36,1) both}.lxt-body .lxt-step .lxt-p{animation:lxtRise .5s .12s cubic-bezier(.22,1,.36,1) both}'
+    + '@keyframes lxtIn4{from{opacity:0;transform:translateX(18px);filter:blur(4px)}to{opacity:1;transform:none;filter:none}}@keyframes lxtIn4B{from{opacity:0;transform:translateX(-18px);filter:blur(4px)}to{opacity:1;transform:none;filter:none}}'
+    + '@keyframes lxtRise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}'
+    + '.lxt-s{animation:lxtSIn .6s cubic-bezier(.22,1,.36,1) both}@keyframes lxtSIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}'
+    + '.lxt-caret{animation:lxtBlink 1s steps(1) infinite}@keyframes lxtBlink{50%{opacity:0}}'
+    + '.lxt-press{transform-box:fill-box;transform-origin:center;animation:lxtPress .45s 1.5s ease both}@keyframes lxtPress{0%,100%{transform:scale(1)}45%{transform:scale(.93)}}'
+    + '.lxt-p{min-height:70px}.lxt-foot{align-items:center;flex-wrap:nowrap;column-gap:10px}.lxt-who{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:inline-flex}.lxt-btns{flex:0 0 auto}.lxt-who i{flex:0 0 7px}'
+    + '@media (prefers-reduced-motion:reduce){.lxt-s,.lxt-caret,.lxt-press,.lxt-bar i.on b:after,.lxt-body .lxt-step .lxt-t,.lxt-body .lxt-step .lxt-p{animation:none!important;opacity:1}}'
     + '@media (max-width:640px){.lxt-ov{align-items:flex-end;padding:0}.lxt-card{max-width:none;border-radius:24px 24px 0 0;padding-bottom:env(safe-area-inset-bottom)}.lxt-vis{height:196px}.lxt-body{padding:18px 20px 24px}.lxt-t{font-size:20px}.lxt-done{padding:30px 22px 26px}@keyframes lxtUp{from{transform:translateY(60px)}to{transform:none}}}';
 
   var ov = null, idx = 0, dir = 1, prevFocus = null, pill = null, curAddr = null;
@@ -176,14 +226,16 @@
   }
   function draw() {
     var st = STEPS[idx], last = idx === STEPS.length - 1, cls = 'lxt-step' + (dir < 0 ? ' back' : '');
-    var addr = (idx === 0 && curAddr) ? '<div style="margin-top:14px"><span class="lxt-who"><i></i>Connected ' + short(curAddr) + '</span></div>' : '';
+    // v4: the connected-wallet chip sits on the button row, vertically centred with the button (it used to float on a
+    // line of its own under the text -- RAZA: "connected wallet address on the first slide doesnt look aligned")
+    var who = (idx === 0 && curAddr) ? '<span class="lxt-who"><i></i>Connected ' + short(curAddr) + '</span>' : '', addr = '';
     var el = target(st[0]); ov.classList.toggle('lxt-spotmode', !!el); if (!el) lastPos = null;
     ov.innerHTML = (el ? '<i class="lxt-spot" aria-hidden="true"></i><i class="lxt-line" aria-hidden="true"></i>' : '') + '<div class="lxt-card" role="dialog" aria-modal="true" aria-labelledby="lxtT">' + bar(idx)
       + '<div class="lxt-vis"><div class="' + cls + '" style="width:100%;display:flex;justify-content:center">' + VIS[st[0]] + '</div></div>'
       + '<div class="lxt-body"><div class="lxt-k"><span class="lxt-kl"><span class="lxt-ki"><svg viewBox="0 0 24 24">' + ICON[st[0]] + '</svg></span>' + st[1] + ' <b class="lxt-n">' + (idx + 1) + ' / ' + STEPS.length + '</b></span>'
       + '<button type="button" class="lxt-skip" data-a="close">Skip</button></div>'
       + '<div class="' + cls + '"><h3 class="lxt-t" id="lxtT">' + st[2] + '</h3><p class="lxt-p">' + st[3] + '</p>' + addr + '</div>'
-      + '<div class="lxt-foot"><div class="lxt-btns">' + (idx ? '<button type="button" class="lxt-b" data-a="back">Back</button>' : '')
+      + '<div class="lxt-foot">' + who + '<div class="lxt-btns">' + (idx ? '<button type="button" class="lxt-b" data-a="back">Back</button>' : '')
       + '<button type="button" class="lxt-b pri" data-a="next">' + (idx === 0 ? 'Show me around' : last ? 'Finish' : 'Next') + ARROW + '</button></div></div></div></div>';
     if (el) place(el);
     focusCard();
