@@ -866,25 +866,50 @@ function sendStellar(w,due,p){
 // The admin closing the popup means they want to stop, so that throws out of the loop -- and because
 // r.sent is only set on a confirmed hash, pressing Send again resumes from where it stopped instead of
 // paying anyone twice.
+// Payments this wallet already made for a round, read from the ledger: {destination: hash}. A round is paid
+// once per fortnight, so 10 days back covers the round being paid now and never the one before it. A failed read
+// is an ERROR, not "nothing paid" -- guessing empty here is exactly how a resumed round pays people twice.
+function xPaidFrom(from){
+  var memo=xMemo("LumosCore: LUMOS rewards").Memo.MemoData, since=Date.now()-10*864e5, paid={};
+  function page(marker,n){
+    var q={account:from,limit:200,forward:false,ledger_index_min:-1,ledger_index_max:-1}; if(marker)q.marker=marker;
+    return xrpc("account_tx",q).then(function(d){
+      if(!d)throw new Error("Could not read the paying wallet's history from the ledger. Nothing was sent, so nobody is paid twice. Try again.");
+      var old=false;
+      (d.transactions||[]).forEach(function(t){
+        var tx=t.tx||t.tx_json||{}, m=t.meta||{}; if(((tx.date||0)+946684800)*1000<since){ old=true; return; }
+        if(tx.TransactionType!=="Payment"||tx.Account!==from||m.TransactionResult!=="tesSUCCESS")return;
+        var a=tx.Amount||tx.DeliverMax; if(!a||a.currency!==X_CUR||a.issuer!==X_ISSUER)return;
+        if(!(tx.Memos||[]).some(function(x){ return x.Memo&&x.Memo.MemoData===memo; }))return;
+        if(!paid[tx.Destination])paid[tx.Destination]=t.hash||tx.hash||"paid"; });
+      if(old||!d.marker||n>=20)return paid; return page(d.marker,n+1); }); }
+  return page(null,1);
+}
 function sendXrpl(w,due,p){
   return w.addr().then(function(from){
-    var i=0, stop=null;
-    function step(){
-      if(i>=due.length||stop)return stop?Promise.reject(stop):Promise.resolve();
-      var r=due[i];
-      p.textContent="Payment "+(i+1)+" of "+due.length+" \\u2014 "+num(r.total)+" LUMOS to "
-        +shortG(r.addr)+" \\u2014 approve in GemWallet\\u2026";
-      var tx={TransactionType:"Payment",Account:from,Destination:r.addr,
-        Amount:{currency:X_CUR,issuer:X_ISSUER,value:r.total.toFixed(6)},
-        Memos:[xMemo("LumosCore: LUMOS rewards")]};
-      return w.submit(tx).then(function(hash){
-        r.sent=true; r.tx=hash;
-      }).catch(function(e){
-        var m=(e&&e.message)||String(e);
-        if(/reject|cancel|denied|did not respond|not installed/i.test(m)){ stop=new Error(m); return; }
-        r.err=m;
-      }).then(function(){ render(); i++; return step(); }); }
-    return step(); });
+    // The paying wallet can be on the list (it earns rewards like anyone). Paying yourself is refused by the ledger.
+    due.forEach(function(r){ if(r.addr===from){ r.hold=true; r.err="This is the paying wallet: nothing to send."; } });
+    p.textContent="Checking the ledger for payments already made from "+shortG(from)+"...";
+    return xPaidFrom(from).then(function(paid){
+      var done=0; due.forEach(function(r){ if(!r.hold&&!r.sent&&paid[r.addr]){ r.sent=true; r.tx=paid[r.addr]; done++; } });
+      var todo=due.filter(function(r){ return !r.sent&&!r.hold; }); render();
+      var i=0, stop=null;
+      function step(){
+        if(i>=todo.length||stop)return stop?Promise.reject(stop):Promise.resolve();
+        var r=todo[i];
+        p.textContent=(done?done+" already paid (skipped). ":"")+"Payment "+(i+1)+" of "+todo.length+" - "+num(r.total)+" LUMOS to "
+          +shortG(r.addr)+" - approve in GemWallet...";
+        var tx={TransactionType:"Payment",Account:from,Destination:r.addr,
+          Amount:{currency:X_CUR,issuer:X_ISSUER,value:r.total.toFixed(6)},
+          Memos:[xMemo("LumosCore: LUMOS rewards")]};
+        return w.submit(tx).then(function(hash){
+          r.sent=true; r.tx=hash;
+        }).catch(function(e){
+          var m=(e&&e.message)||String(e);
+          if(/reject|cancel|denied|did not respond|not installed/i.test(m)){ stop=new Error(m); return; }
+          r.err=m;
+        }).then(function(){ render(); i++; return step(); }); }
+      return step(); }); });
 }
 
 // ---- NEAR signing (D01) ----------------------------------------------------------------------------
