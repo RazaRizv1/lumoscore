@@ -685,7 +685,7 @@ function render(){
   var tb=q("#lxrTable tbody"), rd=R(), a=A(); if(!tb||!rd)return;
   if(!rd.rows.length){ tb.innerHTML="<tr><td colspan='6' class='lxadm-empty'>No wallet qualifies for this round.</td></tr>"; return; }
   tb.innerHTML=rd.rows.map(function(r){
-    var st=r.sent?"<span class='lxr-st sent'>sent</span>"
+    var st=r.self?"<span class='lxr-st skip' title='The wallet paying this round. A wallet cannot pay itself, so it is sent nothing.'>paying wallet</span>":r.sent?"<span class='lxr-st sent'>sent</span>"
         :(r.err?("<span class='lxr-st fail' title='"+esc(r.err)+"'>failed</span>")
         :(r.hold?("<span class='lxr-st fail' title='"+esc(r.err||"")+"'>check</span>")
         :r.noline?(a.key==="near"?"<span class='lxr-st skip' title='This account is not registered with the LUMOS contract (or its registration could not be read), so a transfer to it would fail. It is not included in the send.'>not registered</span>"
@@ -697,6 +697,11 @@ function render(){
       +"<td class='num-cell' style='text-align:right'>"+num(r.whale)+"</td>"
       +"<td class='num-cell' style='text-align:right'><b>"+num(r.total)+"</b></td>"
       +"<td style='text-align:right'>"+st+"</td></tr>"; }).join("");
+  // Retry failed (N): beside Send, only while some row failed; sends to the failed rows only.
+  var rb=q("#lxrRetry"), sb=q("#lxrSend"), nf=rd.rows.filter(function(r){ return r.err&&!r.sent&&!r.hold; }).length;
+  if(!rb&&sb&&sb.parentNode){ rb=document.createElement("button"); rb.type="button"; rb.id="lxrRetry"; rb.className="adm-btn";
+    rb.style.marginRight="8px"; sb.parentNode.insertBefore(rb,sb); rb.addEventListener("click",function(){ send(rb,true); }); }
+  if(rb){ rb.style.display=nf?"":"none"; rb.textContent="Retry failed ("+nf+")"; rb.disabled=!!window.__lxrBusy; }
 }
 
 // ---- signing -----------------------------------------------------------------------------------
@@ -794,9 +799,9 @@ function progress(){
   return p;
 }
 
-function send(btn){
+function send(btn,only){
   var rd=R(), a=A(); if(!rd||!rd.rows.length)return;
-  var due=rd.rows.filter(function(r){ return !r.sent&&!r.noline&&!r.hold&&r.total>0.0000001; });
+  var due=rd.rows.filter(function(r){ return !r.sent&&!r.noline&&!r.hold&&r.total>0.0000001&&(!only||r.err); });
   if(!due.length){ alert("Nothing left to send on "+a.name+"."); return; }
   var tot=due.reduce(function(s,r){return s+r.total;},0);
   var skipped=rd.rows.filter(function(r){ return r.noline; }).length;
@@ -807,18 +812,18 @@ function send(btn){
   // transaction, so the count of approvals is the count of recipients -- said plainly up front,
   // because 30 wallet popups is not something to discover half way through a payout.
   var steps=(CH==="stellar")?batches(due,100).length:(CH==="near"?batches(due,N_PER_TX).length:due.length);
-  if(!confirm("Send "+num(tot,0)+" LUMOS to "+due.length+" wallets on "+a.name+"?"+NL+NL
+  if(!confirm((only?"Retry the "+due.length+" failed payment"+(due.length===1?"":"s")+". ":"")+"Send "+num(tot,0)+" LUMOS to "+due.length+" wallets on "+a.name+"?"+NL+NL
     +"This is "+steps+" transaction"+(steps===1?"":"s")+" and your wallet will ask you to approve each one."
     +(skipped?(NL+skipped+" wallet(s) are skipped: "+a.nlShort+", so they cannot receive a payment."):"")
     +NL+a.finalNote))return;
-  btn.disabled=true;
+  btn.disabled=true; window.__lxrBusy=true; var _sb=q("#lxrSend"); if(_sb)_sb.disabled=true; render();
   var p=progress();
   var run=(CH==="stellar")?sendStellar(w,due,p):(CH==="near"?sendNear(due,p):sendXrpl(w,due,p));
   run.then(function(){
     p.textContent="Done \\u2014 "+due.filter(function(r){return r.sent;}).length+" of "+due.length+" paid.";
   }).catch(function(e){
     p.textContent="Stopped: "+((e&&e.message)||e);
-  }).then(function(){ btn.disabled=false; paint(); });
+  }).then(function(){ window.__lxrBusy=false; btn.disabled=false; paint(); });
 }
 
 function sendStellar(w,due,p){
@@ -888,7 +893,7 @@ function xPaidFrom(from){
 function sendXrpl(w,due,p){
   return w.addr().then(function(from){
     // The paying wallet can be on the list (it earns rewards like anyone). Paying yourself is refused by the ledger.
-    due.forEach(function(r){ if(r.addr===from){ r.hold=true; r.err="This is the paying wallet: nothing to send."; } });
+    due.forEach(function(r){ if(r.addr===from){ r.hold=true; r.self=true; } });
     p.textContent="Checking the ledger for payments already made from "+shortG(from)+"...";
     return xPaidFrom(from).then(function(paid){
       var done=0; due.forEach(function(r){ if(!r.hold&&!r.sent&&paid[r.addr]){ r.sent=true; r.tx=paid[r.addr]; done++; } });
