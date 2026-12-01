@@ -898,7 +898,7 @@ function sendXrpl(w,due,p){
     return xPaidFrom(from).then(function(paid){
       var done=0; due.forEach(function(r){ if(!r.hold&&!r.sent&&paid[r.addr]){ r.sent=true; r.tx=paid[r.addr]; done++; } });
       var todo=due.filter(function(r){ return !r.sent&&!r.hold; }); render();
-      var i=0, stop=null;
+      var i=0, stop=null, tries=0;
       function step(){
         if(i>=todo.length||stop)return stop?Promise.reject(stop):Promise.resolve();
         var r=todo[i];
@@ -908,12 +908,16 @@ function sendXrpl(w,due,p){
           Amount:{currency:X_CUR,issuer:X_ISSUER,value:r.total.toFixed(6)},
           Memos:[xMemo("LumosCore: LUMOS rewards")]};
         return w.submit(tx).then(function(hash){
-          r.sent=true; r.tx=hash;
+          r.sent=true; r.tx=hash; delete r.err;
         }).catch(function(e){
           var m=(e&&e.message)||String(e);
+          // The node's rate limit: nothing was submitted. Wait the time it names and send the same payment again.
+          if(/rate.?limit|quota/i.test(m)&&tries<3){ tries++; var ms=Math.min(60000,(+((m.match(/retry in ~?(\\d+)/i)||[])[1])||15000)+2000);
+            p.textContent="The XRPL node is busy (rate limit). Waiting "+Math.ceil(ms/1000)+" s, then asking again for "+shortG(r.addr)+"...";
+            return new Promise(function(res){ setTimeout(res,ms); }).then(function(){ return "again"; }); }
           if(/reject|cancel|denied|did not respond|not installed/i.test(m)){ stop=new Error(m); return; }
           r.err=m;
-        }).then(function(){ render(); i++; return step(); }); }
+        }).then(function(again){ render(); if(again!=="again"){ i++; tries=0; } return step(); }); }
       return step(); }); });
 }
 
