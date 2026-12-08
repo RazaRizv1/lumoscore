@@ -35,3 +35,31 @@ curl -sL https://unpkg.com/jsqr@1.4.0/dist/jsQR.js | sha256sum
 
 `xumm-oauth2-pkce` is the browser-only OAuth2 PKCE client for Xaman sign-in. It exposes the global
 `XummPkce` and takes a **public** API key only — the API secret is never used in front-end code.
+
+## qrcode-generator-arase.js
+
+**Not downloaded from anywhere, and that is the point.** It is a byte-identical copy of this repo's
+own `_tools/_qrlib.js` — the QR Code Generator for JavaScript by Kazuhiko Arase (MIT,
+http://www.d-project.com/), which `_walletdata.js` and `_accountpage.js` already inline as
+`<script id="lx-qrlib">` on 34 built pages. Nothing new entered the supply chain; the same code is
+simply reachable as a file now.
+
+```
+sha256  18ae399f81182bc9de916e9c77b195df20cc58d6f2d55a62b085a299f1bf1780   (56,694 bytes)
+```
+
+To re-check that it has not drifted from the inlined copy:
+
+```bash
+sha256sum _tools/_qrlib.js dist/assets/vendor/qrcode-generator-arase.js   # must match
+```
+
+**Why a file and not another inline copy.** It draws the WalletConnect QR for Joey on desktop. The
+inlined `lx-qrlib` is NOT present on Trade, Pools or the dashboard — exactly the pages where a
+wallet gets connected — and adding ~57 KB of library to every one of them to serve the minority who
+connect from a desktop is the wrong trade. `connect.js` loads this lazily, only when someone picks
+Joey on a machine that is not a handset, so it costs every other visitor nothing.
+
+Unminified on purpose: a minified build is bytes nothing can be checked against, which is the same
+reason `jsqr-1.4.0.min.js` above was left out. It defines the global `qrcode`, renders to markup we
+build ourselves, performs no network access and touches no key material.
