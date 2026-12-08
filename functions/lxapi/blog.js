@@ -33,7 +33,7 @@ const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,79}$/;
 // HTMLRewriter rather than a regex, because this has to be right: it is the same parser the edge uses
 // on real pages, so it sees the markup the way a browser will rather than the way a pattern hopes to.
 const BODY_OK = new Set(['p', 'h2', 'h3', 'ul', 'ol', 'li', 'blockquote', 'a', 'strong', 'em',
-  'br', 'b', 'i', 'img', 'figure', 'figcaption']);
+  'br', 'b', 'i', 'img', 'figure', 'figcaption', 'table', 'thead', 'tbody', 'tr', 'th', 'td']);
 // Removed WITH their contents. Everything else off the allowlist is unwrapped instead, so a stray
 // <div> loses the tag and keeps the sentence inside it.
 const BODY_DROP = new Set(['script', 'style', 'iframe', 'object', 'embed', 'noscript', 'template',

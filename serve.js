@@ -97,6 +97,32 @@ function holdersProxy(req, res, q) {
 // is a different code path from production — the one place a local check would not match the deployed site.
 const CANDLE_ASSET_RE = /^[A-Za-z0-9]{1,12}-G[A-Z2-7]{55}$/;
 const CANDLE_RES = ['60000', '300000', '900000', '3600000', '86400000', '604800000'];
+// Local mirror of functions/lxapi/xrpltoken — one XRPL token's price, change, trustlines and holders.
+//
+// WHY IT IS A PASS-THROUGH TO PRODUCTION rather than a reimplementation. The Function talks to xrpl.to,
+// which requires a User-Agent (403 without one) and may carry an API key from the environment. Rebuilding
+// that here would mean a second copy of the upstream contract to keep in step, for a dev server. Our own
+// deployed endpoint already does it, answers publicly, and caches — so this asks that.
+//
+// Without this route the admin Assets page 404s every XRPL lookup locally and every XRPL row renders as a
+// line of dashes, which is indistinguishable on screen from the lookup genuinely finding nothing. That is
+// the one thing a local check must not get wrong, because it is exactly the bug being looked for.
+const XTOK_RE = /^[A-Za-z0-9]{1,40}-r[1-9A-HJ-NP-Za-km-z]{24,34}$|^r[1-9A-HJ-NP-Za-km-z]{24,34}-[0-9A-Za-z]{1,40}$|^[0-9a-f]{32}$|^XRP$/;
+function xrplTokenProxy(req, res, q) {
+  const id = (q.get('id') || '').trim();
+  if (!XTOK_RE.test(id)) {
+    res.writeHead(400, { 'content-type': 'application/json' });
+    return res.end(JSON.stringify({ ok: false, error: 'bad id' }));
+  }
+  fetch('https://lumoscore.com/lxapi/xrpltoken?id=' + encodeURIComponent(id))
+    .then((r) => r.text().then((body) => {
+      res.writeHead(200, { 'content-type': 'application/json',
+        'cache-control': 'public, max-age=' + (r.ok ? 300 : 15), 'access-control-allow-origin': '*' });
+      res.end(r.ok ? body : JSON.stringify({ ok: false, error: 'upstream ' + r.status }));
+    }))
+    .catch((e) => { res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ ok: false, error: String((e && e.message) || e) })); });
+}
 function candlesProxy(req, res, q) {
   const bad = (m) => { res.writeHead(400, {'content-type':'application/json'}); res.end(JSON.stringify({error:m})); };
   const a = (q.get('a') || '').trim();
@@ -312,6 +338,38 @@ async function dexAssets(req, res, q) {
   for (const w of wanted) {
     const c = DEX_CACHE.get(w.key);
     if (c && now - c.ts < 300000) a[w.key] = c.v; else need.push(w);   // 5min: Horizon allows 100 req/5min per IP
+  }
+  // ASK PRODUCTION FIRST, because this mirror cannot survive the page's real appetite.
+  //
+  // It computes `chg` correctly — two daily bars, newest minus previous — and answering for two assets
+  // it does exactly that. The Trade page asks for FIFTY-EIGHT, each costing one /trade_aggregations
+  // call, and that is the only metered Horizon endpoint: 100 per 5 minutes per IP, this machine's IP.
+  // So most of them 429, the .catch(() => {}) below swallows it, and every asset arrives with chg
+  // null. Measured 2026-10-16: 0 of 57 assets had a change figure locally while tvl and holders were
+  // fine, which silently makes Gainers and Losers untestable — they filter on chg and render one or
+  // two dashes instead of ten cards. Volume keeps working, so the page looks broadly right and only
+  // those two tabs lie. That cost a chain of wrong conclusions about a production regression that did
+  // not exist.
+  //
+  // Our own deployed endpoint already does this work and caches it at the edge, so one request here
+  // replaces fifty-eight to Horizon and spends none of this IP's budget. The per-asset path below
+  // stays as the fallback, so losing the network degrades to the old behaviour rather than breaking.
+  if (need.length > 1) {
+    try {
+      const ids = need.map((w) => w.key).join(',');
+      const r = await fetchTimeout('https://lumoscore.com/lxapi/dexassets?a=' + encodeURIComponent(ids), 8000);
+      if (r.ok) {
+        const d = await r.json();
+        const up = (d && d.a) || {};
+        for (let i = need.length - 1; i >= 0; i--) {
+          const v = up[need[i].key];
+          if (!v) continue;
+          a[need[i].key] = v;
+          DEX_CACHE.set(need[i].key, { ts: now, v });
+          need.splice(i, 1);                      // answered: do not ask Horizon for it as well
+        }
+      }
+    } catch (_) { /* fall through to the per-asset path */ }
   }
   const got = await Promise.all(need.map((w) => dexOneAsset(w.code, w.issuer).catch(() => null)));
   need.forEach((w, i) => {
@@ -660,6 +718,35 @@ function moversRoute(req, res) {
   if (MV_CACHE && Date.now() - MV_CACHE.ts < 600000) {
     res.writeHead(200, {'content-type':'application/json'}); return res.end(MV_CACHE.body);
   }
+  // PRODUCTION FIRST, for the same reason as dexAssets above. Computing this locally walks the pool
+  // ranking and then prices every candidate against Horizon: measured 2026-10-16 it answered in
+  // 26.8 SECONDS, while the deployed endpoint — which caches the result at the edge — answers in
+  // 0.09s. The page starts this request alongside its own loading and does not wait for it, so a
+  // 27-second answer arrives long after the board has frozen and the network movers never appear
+  // locally at all. Which makes the feature untestable here, which is how it was shipped twice with
+  // conclusions drawn from a local run that could not have shown it.
+  //
+  // 15s, not 8: a COLD production rebuild measured 4.1s and the first local attempt timed out at 8s
+  // against one, then fell through to the 27-second path — the worst of both. The ceiling has to
+  // clear the slow case it is meant to replace, not the fast one.
+  // The local computation stays underneath as the fallback, so this still works offline — slowly,
+  // which is the honest trade and was always the trade.
+  (async () => {
+    try {
+      const r = await fetchTimeout('https://lumoscore.com/lxapi/movers', 15000);
+      if (r.ok) {
+        const body = await r.text();
+        if (body && body.indexOf('"qualified"') >= 0) {
+          MV_CACHE = { ts: Date.now(), body };
+          res.writeHead(200, { 'content-type': 'application/json' });
+          return res.end(body);
+        }
+      }
+    } catch (_) { /* fall through to the local computation */ }
+    moversLocal(req, res);
+  })();
+}
+function moversLocal(req, res) {
   const origin = 'http://127.0.0.1:' + PORT;
   const gj = async p => { try { const r = await fetch(origin + p); return r.ok ? r.json() : null; } catch (_) { return null; } };
   (async () => {
@@ -749,9 +836,33 @@ function legacyClean(pathname, params) {
   if (!base.startsWith('lumoscore-')) return null;
   base = base.replace(/-(dark|light|mobile)$/, '');
   const asset = params && params.get('asset');
+  const pool = params && params.get('pool');
+
+  // A CHAIN NAMED IN THE PATH WINS, mirroring forkClean in _tools/extract_site.js — without this,
+  // /xrpl/lumoscore-dex-asset.html resolves to Stellar's route, because the branches below name
+  // /stellar and the chain was dropped with the rest of the path. Read off RULES, which is already
+  // this file's one source of truth for routing, so dev and the edge cannot disagree.
+  for (let i = 1; i < segs.length - 1; i++) {
+    const c = segs[i];
+    if (!c) continue;
+    if (base === 'lumoscore-landing') break;   // the front door is chain-neutral — fall through to '/'
+    for (const r of RULES) {
+      if (r.to.replace(/^\//, '').replace(/\.html$/, '').replace(/-(dark|light|mobile)$/, '') !== c + '/' + base) continue;
+      const ai = r.from.indexOf('/:asset');
+      if (ai >= 0) return asset ? (r.from.slice(0, ai) + '/' + asset) : r.from.slice(0, ai);
+      const pi = r.from.indexOf('/:pool');
+      if (pi >= 0) {
+        if (pool) return r.from.slice(0, pi) + '/' + pool;
+        const s = r.from.split('/'), k = s.indexOf(c);   // /pools/<chain>/id/:pool -> /pools/<chain>
+        return k > 0 ? s.slice(0, k + 1).join('/') : r.from;
+      }
+      if (r.from.indexOf('/:') >= 0) continue;           // no id to promote — do not invent one
+      return r.from;
+    }
+  }
+
   if (base === 'lumoscore-dex-asset')      return asset ? '/trade/stellar/' + asset : '/trade/stellar';
   if (base === 'lumoscore-asset-overview') return asset ? '/asset/stellar/' + asset : '/asset/stellar';
-  const pool = params && params.get('pool');
   if (base === 'lumoscore-amm-pool') return pool ? '/pools/stellar/id/' + pool : '/pools/stellar';
   if (base === 'lumoscore-landing') return '/';
   return CLEAN_OF_FILE[base] || null;
@@ -904,41 +1015,80 @@ async function poolVol(req, res, q) {
   send(body);
 }
 
-// Local mirror of functions/lxapi/netstats — the last complete UTC day of Stellar network activity.
-// Kept in step with functions/lxapi/netstats.js; see that file for why the tail is sliced out of the raw
-// text instead of being parsed, and for what the caller must not overclaim about a UTC-day bucket.
-const NETSTATS_URL = 'https://api.stellar.expert/explorer/public/ledger/ledger-stats';
+// Local mirror of functions/lxapi/netstats — how busy and how healthy Stellar is right now.
+// Kept in step with functions/lxapi/netstats.js; see that file for the measurement showing that the
+// three figures this used to carry (assets, trades, accounts) have no free source any more, for why
+// the rates are divided by the window the ledgers themselves describe rather than an assumed 5s, and
+// for why a failure is a 200 with ok:0 and never a 5xx.
+const NETSTATS_URL = 'https://horizon.stellar.org/ledgers?order=desc&limit=100';
+const NETSTATS_TRADES_URL = 'https://horizon.stellar.org/trades?order=desc&limit=200';
+// Matches the Worker's constants. There is no KV here to accumulate a live asset count into, so the
+// local mirror always serves the measured figure — see the Worker's header for how it was taken.
+const NETSTATS_ASSETS_MEASURED = 428469;
+const NETSTATS_ASSETS_MEASURED_AT = '2026-11-12';
 let NETSTATS_CACHE = null;   // {at, body} — the local server has no edge cache to lean on
-let ASSETCOUNT_CACHE = null; // {at, n}
-// Mirrors assetCount() in functions/lxapi/netstats.js — the explorer states the total outright in
-// /asset-stats/overall, which is the same figure its own front page prints as "Unique assets". This
-// used to bracket-and-bisect the /asset list cursor instead, which cost ~20 requests, got rate-limited
-// often, and counted a filtered list (21.5k) rather than the real total (46.5k). See that file.
-async function netAssetCount() {
-  if (ASSETCOUNT_CACHE && Date.now() - ASSETCOUNT_CACHE.at < 216e5) return ASSETCOUNT_CACHE.n;
-  try {
-    const r = await fetch('https://api.stellar.expert/explorer/public/asset-stats/overall');
-    if (!r.ok) return null;
-    const d = await r.json();
-    const n = +d.total_assets;
-    if (!(n > 0)) return null;
-    ASSETCOUNT_CACHE = { at: Date.now(), n: n };
-    return n;
-  } catch (e) { return null; }
-}
-function netStatsTail(txt, n) {
-  const out = [];
-  let i = txt.lastIndexOf(']');
-  if (i < 0) i = txt.length;
-  while (out.length < n) {
-    const open = txt.lastIndexOf('{', i - 1);
-    if (open < 0) break;
-    const close = txt.indexOf('}', open);
-    if (close < 0) break;
-    try { out.unshift(JSON.parse(txt.slice(open, close + 1))); } catch (e) { }
-    i = open;
+// Mirrors the Worker's KV-backed sweep, in memory.
+let NETSTATS_TRATE = null;   // {perLedger, samples, ledgers, ts}
+const NETSTATS_TRADES_PAGES = 8;
+const NETSTATS_TRADES_WEIGHT = 0.3;
+const NETSTATS_TRADES_REFRESH_MS = 10 * 60 * 1000;
+const NETSTATS_TRADES_PER_LEDGER_MEASURED = 101.5;
+const NETSTATS_ACCOUNTS_URL =
+  'https://community-api.coinmetrics.io/v4/timeseries/asset-metrics?assets=xlm&metrics=AdrBalCnt&frequency=1d&page_size=2';
+const NETSTATS_ACCOUNTS_MEASURED = 10046016;
+const NETSTATS_ACCOUNTS_MEASURED_AT = '2026-11-12';
+// Trades per COMPLETE ledger, walked over several pages. See the Worker's header for the three wrong
+// estimators this replaces — in particular why one page is not enough (busy ledgers swallow the whole
+// page, leaving no complete ledger, so single-page sampling only ever sees quiet ones and reads 4.6x low).
+// `\s*` after the colon because Horizon pretty-prints.
+async function netSweepTrades() {
+  const tally = new Map();
+  let cursor = '', pages = 0;
+  for (let i = 0; i < NETSTATS_TRADES_PAGES; i++) {
+    let txt;
+    try {
+      const r = await fetch(NETSTATS_TRADES_URL + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''));
+      if (!r.ok) break;
+      txt = await r.text();
+    } catch (_) { break; }
+    const re = /"ledger_close_time":\s*"([^"]+)"/g;
+    let m;
+    while ((m = re.exec(txt))) tally.set(m[1], (tally.get(m[1]) || 0) + 1);
+    const re2 = /"paging_token":\s*"([^"]*)"/g;
+    let m2, lastTok = '';
+    while ((m2 = re2.exec(txt))) lastTok = m2[1];
+    pages++;
+    if (!lastTok) break;
+    cursor = lastTok;
   }
-  return out;
+  const keys = [...tally.keys()].sort();
+  if (keys.length < 4) return null;
+  const complete = keys.slice(1, -1).map((k) => tally.get(k));
+  const total = complete.reduce((a, b) => a + b, 0);
+  return { perLedger: total / complete.length, ledgers: complete.length, pages };
+}
+function netSummarise(recs) {
+  if (!Array.isArray(recs) || recs.length < 2) return null;
+  const newest = recs[0], oldest = recs[recs.length - 1];
+  const t1 = Date.parse(newest.closed_at), t0 = Date.parse(oldest.closed_at);
+  if (!isFinite(t1) || !isFinite(t0) || t1 <= t0) return null;
+  const span = (t1 - t0) / 1000;
+  let tx = 0, ops = 0;
+  for (const l of recs) {
+    tx += +l.successful_transaction_count || 0;
+    ops += +l.operation_count || 0;
+  }
+  const seq = +newest.sequence || 0;
+  if (!seq) return null;
+  return {
+    ledger: seq,
+    tps: +(tx / span).toFixed(1),
+    opsPerSec: +(ops / span).toFixed(1),
+    closeTime: +(span / (recs.length - 1)).toFixed(2),
+    windowLedgers: recs.length,
+    windowSec: Math.round(span),
+    ts: Math.floor(t1 / 1000),
+  };
 }
 // Local mirror of functions/lxapi/news — crypto headlines with Stellar items ranked first.
 // Kept in step with that file: same feeds, same dedupe, same two-tier ranking. See it for why this
@@ -1016,32 +1166,81 @@ async function newsRoute(req, res, q) {
   send(body);
 }
 async function netStats(req, res) {
-  const send = (obj, code) => {
-    res.writeHead(code || 200, { 'content-type': 'application/json', 'cache-control': 'public, max-age=900' });
+  const send = (obj, ttl) => {
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'public, max-age=' + ttl });
     res.end(JSON.stringify(obj));
   };
-  if (NETSTATS_CACHE && Date.now() - NETSTATS_CACHE.at < 1800e3) return send(NETSTATS_CACHE.body);
+  // 60s, matching the Worker's TTL. The old 30-minute cache belonged to a figure that changed once a
+  // day; holding a ledger height for half an hour would make the local strip look frozen.
+  if (NETSTATS_CACHE && Date.now() - NETSTATS_CACHE.at < 60e3) return send(NETSTATS_CACHE.body, 60);
+  const fail = (why) => send({ ok: 0, reason: why, assets: null, pools: null, trades: null, accounts: null, ledger: null }, 0);
   try {
+    // The Worker fetches ledgers and trades together and reads pools out of KV. There is no KV here, so
+    // pools comes from the local poolstats mirror if it answers and is null if it does not -- the strip
+    // dashes that one pill and keeps the other three, which is exactly the Worker's behaviour.
     const r = await fetch(NETSTATS_URL);
-    if (!r.ok) return send({ error: 'upstream ' + r.status }, 502);
-    const recs = netStatsTail(await r.text(), 2);
-    const today = recs[recs.length - 1] || null;
-    const full = recs.length > 1 ? recs[recs.length - 2] : null;
-    if (!full) return send({ error: 'no complete day' }, 502);
-    // One 63-byte call now, so there is nothing left to bound. The five-second race and the waitUntil
-    // it needed in the Worker both existed only because the old bisection took ~20 sequential requests.
-    const assets = await netAssetCount();
+    if (!r.ok) return fail('horizon ' + r.status);
+    const d = await r.json();
+    const s = netSummarise((d && d._embedded && d._embedded.records) || []);
+    if (!s) return fail('no ledgers');
+    // The sweep is 8 requests, so it runs at most every 10 minutes — in front of the response here
+    // only because a local dev server has no waitUntil to hide it behind.
+    if (!NETSTATS_TRATE || Date.now() - NETSTATS_TRATE.ts > NETSTATS_TRADES_REFRESH_MS) {
+      const sw = await netSweepTrades();
+      if (sw) {
+        const prev = NETSTATS_TRATE && NETSTATS_TRATE.perLedger > 0 ? NETSTATS_TRATE.perLedger : null;
+        NETSTATS_TRATE = {
+          perLedger: prev == null ? sw.perLedger : prev * (1 - NETSTATS_TRADES_WEIGHT) + sw.perLedger * NETSTATS_TRADES_WEIGHT,
+          samples: ((NETSTATS_TRATE && NETSTATS_TRATE.samples) || 0) + 1,
+          ledgers: sw.ledgers, ts: Date.now(),
+        };
+      }
+    }
+    const perLedger = NETSTATS_TRATE ? NETSTATS_TRATE.perLedger : NETSTATS_TRADES_PER_LEDGER_MEASURED;
+    const ledgersPerDay = s.closeTime > 0 ? 86400 / s.closeTime : 17280;
+    let pools = null, poolsRanked = null;
+    try {
+      const pr = await fetch('https://lumoscore.com/lxapi/poolstats');
+      if (pr.ok) { const pj = await pr.json(); if (pj && pj.pools) { pools = pj.pools; poolsRanked = pj.ranked || null; } }
+    } catch (_) {}
+    // ACCOUNTS, same source and same "take the LAST row" rule as the Function.
+    let accounts = NETSTATS_ACCOUNTS_MEASURED, accountsAt = null;
+    try {
+      const ar = await fetch(NETSTATS_ACCOUNTS_URL);
+      if (ar.ok) {
+        const aj = await ar.json();
+        const rows = (aj && Array.isArray(aj.data)) ? aj.data : [];
+        const last = rows[rows.length - 1];
+        const n = parseInt(last && last.AdrBalCnt, 10);
+        if (isFinite(n) && n > 0) { accounts = n; accountsAt = Math.floor(Date.parse(last.time) / 1000) || null; }
+      }
+    } catch (_) {}
     const body = {
-      trades: +full.trades || 0, operations: +full.operations || 0,
-      transactions: +full.transactions || 0, payments: +full.payments || 0,
-      activeWallets: +full.active_accounts || 0, accounts: +full.accounts || 0,
-      newAssets: +full.new_assets || 0, assets: assets,
-      avgLedgerTime: +full.avg_ledger_time || 0, ts: +full.ts || 0,
-      partial: today ? { trades: +today.trades || 0, ts: +today.ts || 0 } : null,
+      ok: 1,
+      assets: NETSTATS_ASSETS_MEASURED,
+      pools,
+      trades: Math.round(perLedger * ledgersPerDay),
+      ledger: s.ledger,
+      assetsMeasuredAt: NETSTATS_ASSETS_MEASURED_AT,
+      assetsCountedAt: null,
+      assetsBuilding: false,
+      poolsRanked,
+      poolsUnpriceable: poolsRanked == null ? null : 28882,
+      tradesProjected: true,
+      tradesPerLedger: Math.round(perLedger * 10) / 10,
+      tradesLedgersPerDay: Math.round(ledgersPerDay),
+      tradesLedgersSampled: (NETSTATS_TRATE && NETSTATS_TRATE.ledgers) || null,
+      tradesSamples: (NETSTATS_TRATE && NETSTATS_TRATE.samples) || null,
+      tradesMeasuredAt: NETSTATS_TRATE ? null : NETSTATS_ASSETS_MEASURED_AT,
+      tps: s.tps, opsPerSec: s.opsPerSec, closeTime: s.closeTime,
+      windowLedgers: s.windowLedgers, windowSec: s.windowSec, ts: s.ts,
+      accounts,
+      accountsAt,
+      accountsMeasuredAt: accountsAt ? null : NETSTATS_ACCOUNTS_MEASURED_AT,
     };
     NETSTATS_CACHE = { at: Date.now(), body };
-    send(body);
-  } catch (e) { send({ error: String((e && e.message) || e) }, 502); }
+    send(body, 60);
+  } catch (e) { fail('horizon unreachable'); }
 }
 
 http.createServer((req, res) => {
@@ -1049,6 +1248,7 @@ http.createServer((req, res) => {
   if (p === '/lxapi/holders') return holdersProxy(req, res, new URL(req.url, 'http://x').searchParams);
   if (p === '/lxapi/assetlogo') return assetLogo(req, res, new URL(req.url, 'http://x').searchParams);
   if (p === '/lxapi/candles') return candlesProxy(req, res, new URL(req.url, 'http://x').searchParams);
+  if (p === '/lxapi/xrpltoken') return xrplTokenProxy(req, res, new URL(req.url, 'http://x').searchParams);
   if (p === '/lxapi/dexassets') return dexAssets(req, res, new URL(req.url, 'http://x').searchParams);
   if (p === '/.well-known/stellar.toml') return stellarToml(req, res);
   if (p === '/lxapi/poolstats') return poolStats(req, res);
@@ -1100,8 +1300,13 @@ http.createServer((req, res) => {
       // Keep every param EXCEPT the one promoted into the path (see functions/_middleware.js). Dropping
       // the whole query took act=withdraw with it, so the Wallet's "Remove" deep link always landed on
       // the Deposit tab.
-      const promoted = lg.indexOf('/trade/stellar/') === 0 || lg.indexOf('/asset/stellar/') === 0
-        || lg.indexOf('/pools/stellar/id/') === 0;
+      // Shape + value, not a chain name, so a fork's destination strips the promoted id too — see the
+      // same test in _tools/extract_site.js. /asset/<chain>/<asset> is covered by the 4-segment case.
+      const _ls = lg.split('/');
+      const _sp = new URL(req.url, 'http://x').searchParams;
+      const _qa = _sp.get('asset'), _qp = _sp.get('pool');
+      const promoted = (_ls.length === 4 && (_ls[1] === 'trade' || _ls[1] === 'asset') && _qa && _ls[3] === _qa)
+        || (_ls.length === 5 && _ls[1] === 'pools' && _ls[3] === 'id' && _qp && _ls[4] === _qp);
       const raw = req.url.split('?')[1] || '';
       let q = raw ? '?' + raw : '';
       if (promoted) {

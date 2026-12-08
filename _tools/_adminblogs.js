@@ -65,6 +65,8 @@ const MAIN = `
               <button type="button" data-cmd="link" title="Link">Link</button>
               <button type="button" data-cmd="unlink" title="Remove link">Unlink</button>
               <button type="button" data-cmd="image" title="Insert an image">Image</button>
+              <button type="button" data-cmd="table" title="Insert a table">Table</button>
+              <span class="lxb-tt" id="lxbTblTools" hidden><button type="button" data-cmd="trow" title="Add a row below">+ Row</button><button type="button" data-cmd="tcol" title="Add a column to the right">+ Column</button><button type="button" data-cmd="trowdel" title="Remove this row">&minus; Row</button><button type="button" data-cmd="tcoldel" title="Remove this column">&minus; Column</button><button type="button" data-cmd="tdel" title="Remove the whole table">Delete table</button></span>
             </div>
             <div class="lxb-body" id="lxbBody" contenteditable="true"></div>
             <div class="lxb-count" id="lxbWords"></div>
@@ -167,6 +169,11 @@ const CSS = `<style id="lx-adminblogs-css">
 .lxb-up{display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap}
 .lxb-body img{max-width:100%;height:auto;border-radius:10px;margin:6px 0;display:block}
 .lxb-body img.lxb-uploading{opacity:.45;filter:grayscale(1)}
+.lxb-tt{display:inline-flex;flex-wrap:wrap;gap:6px;padding-left:8px;border-left:1px solid var(--border)}
+.lxb-tt[hidden]{display:none}
+.lxb-body table{width:100%;border-collapse:collapse;margin:14px 0;font-size:14px;line-height:1.5}
+.lxb-body th,.lxb-body td{border:1px solid var(--border);padding:7px 10px;min-width:70px;text-align:left;vertical-align:top}
+.lxb-body th{background:rgba(127,127,140,.12);font-weight:700}
 .lxb-drop{outline:2px dashed var(--accent,#ea6a2c);outline-offset:-4px}
 .lxb-cover{margin-top:8px;width:100%;aspect-ratio:1200/630;border-radius:10px;border:1px dashed var(--border);background-size:cover;background-position:center;display:flex;align-items:center;justify-content:center;color:var(--text-muted);font-size:12.5px}
 .lxb-status{margin-top:14px;font-size:13px;color:var(--text-muted);min-height:20px}
@@ -201,7 +208,7 @@ function ago(t){var d=Date.now()-t; if(d<60000)return "just now"; if(d<3600000)r
 // Only tags the public article page styles survive. Anything else is unwrapped, keeping its text, so
 // pasting from Word or Google Docs cannot smuggle in font tags and inline styles that would render
 // unformatted next to properly formatted paragraphs.
-var OK={P:1,H2:1,H3:1,UL:1,OL:1,LI:1,BLOCKQUOTE:1,A:1,STRONG:1,EM:1,BR:1,B:1,I:1,IMG:1,FIGURE:1,FIGCAPTION:1};
+var OK={P:1,H2:1,H3:1,UL:1,OL:1,LI:1,BLOCKQUOTE:1,A:1,STRONG:1,EM:1,BR:1,B:1,I:1,IMG:1,FIGURE:1,FIGCAPTION:1,TABLE:1,THEAD:1,TBODY:1,TR:1,TH:1,TD:1};
 var MAP={B:"STRONG",I:"EM",DIV:"P"};
 // These are dropped WITH their contents. Everything else that is not on the allowlist is unwrapped so
 // its words survive -- but a script's words are code, and leaving "alert(1)" sitting in the article as
@@ -263,7 +270,20 @@ function clean(root){
   // Anything left loose at the top level -- bare text, a stray <strong> -- gets wrapped in a paragraph.
   // The article page styles p, not naked text nodes, so unwrapped content would render at the browser
   // default size next to properly set paragraphs.
-  var BLOCK={P:1,H2:1,H3:1,UL:1,OL:1,BLOCKQUOTE:1,IMG:1,FIGURE:1};
+  // TABLE CELLS hold inline text only. Enter inside a cell makes a div (mapped to p above), and a p in a cell
+// would carry the article paragraph margin into the table -- so paragraphs in a cell become line breaks.
+  [].slice.call(doc.querySelectorAll("td,th")).forEach(function(c){
+    [].slice.call(c.querySelectorAll("p,h2,h3,blockquote")).forEach(function(p){
+      var f=document.createDocumentFragment(); while(p.firstChild)f.appendChild(p.firstChild);
+      if(p.previousSibling)f.insertBefore(document.createElement("br"),f.firstChild);
+      p.parentNode.replaceChild(f,p); });
+    while(c.lastChild&&((c.lastChild.nodeType===1&&c.lastChild.tagName==="BR")||(c.lastChild.nodeType===3&&!c.lastChild.textContent.trim())))c.removeChild(c.lastChild);
+  });
+  [].slice.call(doc.querySelectorAll("tr")).forEach(function(r){ if(!r.cells.length)r.parentNode.removeChild(r); });
+  [].slice.call(doc.querySelectorAll("table")).forEach(function(t){ if(!t.rows.length)t.parentNode.removeChild(t); });
+  // The empty line the Table button leaves after a table, when nothing was ever typed into it.
+  while(doc.lastChild&&doc.lastChild.nodeType===1&&doc.lastChild.tagName==="P"&&!doc.lastChild.textContent.trim()&&!doc.lastChild.querySelector("img"))doc.removeChild(doc.lastChild);
+  var BLOCK={P:1,H2:1,H3:1,UL:1,OL:1,BLOCKQUOTE:1,IMG:1,FIGURE:1,TABLE:1};
   var out=document.createElement("div"), buf=null;
   function flush(){ if(buf&&buf.textContent.trim())out.appendChild(buf); buf=null; }
   [].slice.call(doc.childNodes).forEach(function(n){
@@ -594,7 +614,7 @@ function selBlockTag(){
   return "";
 }
 function syncTools(){
-  var tl=q("#lxbTools"); if(!tl)return;
+  var tl=q("#lxbTools"); if(!tl)return; var tt=q("#lxbTblTools"); if(tt){ var inT=!!tblCell(); if(tt.hidden===inT)tt.hidden=!inT; }
   var on={};
   if(selNode()){
     var t=selBlockTag();
@@ -613,6 +633,7 @@ function syncTools(){
     on.bold=(upTag("STRONG")||upTag("B"));
     on.italic=(upTag("EM")||upTag("I"));
     on.link=upTag("A");
+    on.table=!!tblCell();
   }
   qa("#lxbTools button[data-cmd]").forEach(function(x){
     var c=x.getAttribute("data-cmd"), yes=!!on[c];
@@ -621,6 +642,106 @@ function syncTools(){
   });
 }
 
+// ---- tables -------------------------------------------------------------------------------------
+// Table inserts a grid with a header row. The row and column buttons show only while the caret is in a
+// table. Plain DOM edits, because browsers have no execCommand for tables. Tab moves to the next cell;
+// Tab in the last cell adds a row.
+function tblCell(){
+  var b=q("#lxbBody"), n=selNode();
+  while(n&&n!==b){ if(n.tagName==="TD"||n.tagName==="TH")return n; n=n.parentNode; }
+  return null;
+}
+function caretIn(el){
+  try{ var b=q("#lxbBody"); if(b)b.focus();
+    var r=document.createRange(); r.selectNodeContents(el); r.collapse(true);
+    var s=window.getSelection(); s.removeAllRanges(); s.addRange(r); saveSel(); }catch(_){}
+}
+function tblMake(rows){
+  var n=0; rows.forEach(function(r){ n=Math.max(n,r.length); });
+  var h="<table><thead><tr>", i, j;
+  for(i=0;i<n;i++)h+="<th>"+(rows[0][i]?esc(rows[0][i]):"<br>")+"</th>";
+  h+="</tr></thead><tbody>";
+  for(j=1;j<rows.length;j++){ h+="<tr>"; for(i=0;i<n;i++)h+="<td>"+(rows[j][i]?esc(rows[j][i]):"<br>")+"</td>"; h+="</tr>"; }
+  return h+"</tbody></table>";
+}
+function tblBlank(c,r){ var rows=[], j, i; for(j=0;j<r;j++){ var x=[]; for(i=0;i<c;i++)x.push(""); rows.push(x); } return rows; }
+function tblInsert(html,after){
+  var id="lxbt"+Date.now();
+  document.execCommand("insertHTML",false,html.replace("<table>","<table id='"+id+"'>")+"<p><br></p>");
+  var t=document.getElementById(id); if(!t)return;
+  t.removeAttribute("id"); var f=after?t.nextElementSibling:t.querySelector("th,td"); if(f)caretIn(f);
+}
+var TBLWS=new RegExp("["+String.fromCharCode(32,9,10,13,160)+"]+","g");
+// Pasting a table from Google Sheets, Excel or a web page keeps it as a table (text only, first row as
+// the header). Everything else still pastes as plain text.
+function pastedTable(cd){
+  try{
+    if(!cd||tblCell())return "";
+    var h=cd.getData("text/html")||""; if(h.toLowerCase().indexOf("<table")<0)return "";
+    var t=new DOMParser().parseFromString(h,"text/html").querySelector("table"); if(!t)return "";
+    var rows=[].slice.call(t.rows).slice(0,60).map(function(r){
+      return [].slice.call(r.cells).slice(0,10).map(function(c){ return (c.textContent||"").replace(TBLWS," ").trim(); }); })
+      .filter(function(r){ return r.join("").length>0; });
+    if(!rows.length)return "";
+    if(rows.length===1)rows.push(rows[0].map(function(){ return ""; }));
+    return tblMake(rows);
+  }catch(_){ return ""; }
+}
+var TBL={
+  table:function(){
+    if(tblCell())return;
+    saveSel();
+    var v=prompt("Table size: columns x rows (the first row is the header)","3 x 4");
+    if(v==null)return;
+    var m=String(v).match(/([0-9]+)[^0-9]+([0-9]+)/);
+    var c=m?Math.max(1,Math.min(8,+m[1])):3, r=m?Math.max(2,Math.min(40,+m[2])):4;
+    restoreSel();
+    tblInsert(tblMake(tblBlank(c,r)));
+  },
+  trow:function(){
+    var c=tblCell(); if(!c)return;
+    var row=c.parentNode, t=row.parentNode.parentNode, n=0, i;
+    [].slice.call(t.rows).forEach(function(r){ n=Math.max(n,r.cells.length); });
+    var tr=document.createElement("tr");
+    for(i=0;i<n;i++){ var d=document.createElement("td"); d.appendChild(document.createElement("br")); tr.appendChild(d); }
+    if(row.parentNode.tagName==="THEAD"){
+      var tb=t.tBodies[0]; if(!tb){ tb=document.createElement("tbody"); t.appendChild(tb); }
+      tb.insertBefore(tr,tb.firstChild);
+    } else row.parentNode.insertBefore(tr,row.nextSibling);
+    caretIn(tr.cells[0]);
+  },
+  tcol:function(){
+    var c=tblCell(); if(!c)return;
+    var at=c.cellIndex, row=c.parentNode, t=row.parentNode.parentNode, mine=null;
+    [].slice.call(t.rows).forEach(function(r){
+      var d=document.createElement(r.parentNode.tagName==="THEAD"?"th":"td"); d.appendChild(document.createElement("br"));
+      r.insertBefore(d,r.cells[at+1]||null); if(r===row)mine=d; });
+    if(mine)caretIn(mine);
+  },
+  trowdel:function(){
+    var c=tblCell(); if(!c)return;
+    var row=c.parentNode, at=c.cellIndex;
+    if(row.parentNode.tagName==="THEAD"){ status("The header row stays. Use Delete table to remove the whole table."); return; }
+    var t=row.parentNode.parentNode, near=row.nextElementSibling||row.previousElementSibling;
+    row.parentNode.removeChild(row);
+    if(!near)near=t.rows[0];
+    if(near&&near.cells.length)caretIn(near.cells[Math.min(at,near.cells.length-1)]);
+  },
+  tcoldel:function(){
+    var c=tblCell(); if(!c)return;
+    var at=c.cellIndex, row=c.parentNode, t=row.parentNode.parentNode;
+    if(row.cells.length<2){ TBL.tdel(); return; }
+    [].slice.call(t.rows).forEach(function(r){ if(r.cells[at])r.deleteCell(at); });
+    caretIn(row.cells[Math.min(at,row.cells.length-1)]);
+  },
+  tdel:function(){
+    var c=tblCell(); if(!c)return;
+    var t=c.parentNode.parentNode.parentNode;
+    if(!confirm("Delete this table?"))return;
+    var p=document.createElement("p"); p.appendChild(document.createElement("br"));
+    t.parentNode.replaceChild(p,t); caretIn(p);
+  }
+};
 function cmd(name){
   restoreSel();
   try{
@@ -640,6 +761,7 @@ function cmd(name){
     }
     else if(name==="unlink")document.execCommand("unlink");
     else if(name==="image"){ saveSel(); var fi=q("#lxbBodyFile"); if(fi){ fi.value=""; fi.click(); } }
+    else if(Object.prototype.hasOwnProperty.call(TBL,name))TBL[name]();
     else document.execCommand(name);
   }catch(e){}
   saveSel();
@@ -742,9 +864,15 @@ function boot(){
   var wn=q("#lxbWhen");
   if(wn&&!wn.__lx){ wn.__lx=1; wn.addEventListener("input",function(){ whenHint(); syncPublishLabel(CUR); }); }
   var bd=q("#lxbBody"); if(bd&&!bd.__lx){ bd.__lx=1; bd.addEventListener("input",wordCount);
+    bd.addEventListener("keydown",function(e){ if(e.key!=="Tab")return; var c=tblCell(); if(!c)return; e.preventDefault();
+      var all=[].slice.call(c.parentNode.parentNode.parentNode.querySelectorAll("th,td")), i=all.indexOf(c);
+      if(e.shiftKey){ if(i>0)caretIn(all[i-1]); return; }
+      if(i<all.length-1)caretIn(all[i+1]); else TBL.trow(); syncTools(); });
     // Paste as plain text: the sanitiser would strip the markup at save time anyway, and stripping it
     // at paste time means what you see while writing is what gets stored.
-    bd.addEventListener("paste",function(e){ try{ var t=(e.clipboardData||window.clipboardData).getData("text/plain");
+    bd.addEventListener("paste",function(e){ try{ var tm=pastedTable(e.clipboardData||window.clipboardData);
+      if(tm){ e.preventDefault(); tblInsert(tm,true); wordCount(); return; }
+      var t=(e.clipboardData||window.clipboardData).getData("text/plain");
       e.preventDefault(); document.execCommand("insertText",false,t); }catch(_){}}); }
 }
 if(document.readyState!=="loading")boot(); else document.addEventListener("DOMContentLoaded",boot);
